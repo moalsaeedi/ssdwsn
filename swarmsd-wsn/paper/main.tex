@@ -1,0 +1,517 @@
+% Track I SwarmSD-WSN working draft skeleton, created 28 December 2026.
+% Authorship, funding and declarations are placeholders to be confirmed by
+% Mohammed before any submission. Nothing is assumed from other papers.
+% Screening and harder-tier numbers are labelled preliminary. Confirmatory
+% results must come from the frozen matrix in CONFIRMATORY_PROTOCOL.md.
+% No submission is authorised by this draft. No GitHub push before
+% confirmatory results and Mohammed approval of branches.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\title{SwarmSD-WSN: Joint Motion and Network Co-Control for
+Software-Defined Mobile Sensor Swarms under Injected Faults}
+% PLACEHOLDER: author list, order and corresponding author to be confirmed
+% by Mohammed. Do not submit with this placeholder.
+\author{Mohammed Alsaeedi\thanks{Digital Solutions Department, King Fahd
+University of Petroleum and Minerals (KFUPM), Dhahran, Saudi Arabia;
+College of Computing, Universiti Teknologi Malaysia (UTM), Johor, Malaysia.
+PLACEHOLDER: co-authors, author order and corresponding author to be
+confirmed by Mohammed before submission.}}
+\date{\today}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Mobile sensor robots can restore coverage and relay paths after faults,
+but motion, routing, reporting and aggregation are usually controlled
+separately, so a robot may drive to a task while the network cannot
+deliver its readings, or a controller may repair routes while coverage
+remains lost. We study software-defined mobile sensor swarms in which
+one typed interface co-controls ground-robot motion or relay placement,
+next-hop routing, reporting interval, aggregation, quarantine, telemetry
+refresh, abstention and rollback, under propulsion plus radio energy,
+congestion, stale or faulty telemetry, injected faults and collision or
+connectivity safety. Static motes plus 10 percent ground robots are
+evaluated by pass rate and all-repeats success over repeated faults,
+executed and prevented harmful actions, verified rollback of network and
+motion state, controller overhead and energy per completed sensing task,
+on seen and unseen layouts, with both legacy and corrected reporting
+semantics labelled. In a frozen confirmatory matrix, fresh seed base 240000, 12800 of
+12880 protocol episodes completed, optional language model subset not
+run, co-control pass was 0.829 against 0.721 for decoupled on the
+100-node primary core, paired difference +0.107 with cluster-bootstrap
+interval 0.071 to 0.146, pass$^{10}$ conditions 36/56 against 28/56,
+energy per task ratio mean 0.876, and zero executed harmful actions
+and zero collisions for co-control under estimated-graph guardrails.
+Controller overhead was lower pooled but reversed under legacy
+reporting semantics, difference +0.109 legacy against -0.501
+corrected, reported rather than pooled away. At fixed-density 250 and
+500 nodes with scaled tasks, co-control retained relative pass and
+efficiency separation, paired pass differences +0.092 and +0.050,
+while absolute pass collapsed for both agents to 0.442 and 0.283.
+Reliability advantage was targeted-death specific, random death
+difference 0.00. A linear actor-critic entrant, not PPO, beat tabular
+validation but collapsed to the joint macro-action and matched
+co-control exactly, so it is not an independent challenger.
+Cross-simulator sanity was downgraded to independent kinematic replay
+because ARGoS and Webots were unavailable. No hardware or sim-to-real claim
+is made.
+\end{abstract}
+
+\noindent\textbf{Keywords:} software-defined wireless sensor networks;
+mobile sensor swarms; ground robots; fault repair; co-control;
+pass$^k$; harmful actions; rollback; energy per task
+
+\section{Introduction}
+
+A software-defined wireless sensor network concentrates control in a
+programmable controller. Adding mobile sensor robots gives that
+controller a physical repair action, driving a relay or sensor to where
+coverage or connectivity was lost, and a new way to cause harm, driving
+a critical relay away, partitioning the network, or spending propulsion
+energy that radio repair would have saved. Evaluating motion and network
+control separately hides these interactions.
+
+The components are individually covered. Communication-aware planning
+modulates transmission location by signal strength and payload
+\cite{art}, and data-driven connectivity barrier certificates maintain
+pairwise communication quality for robot teams \cite{conncbf}. Task
+allocation under restricted communication is addressed by cooperative
+load-balancing auctions \cite{colossi} and field-based runtime
+replanning under robot failure and network segmentation \cite{field}.
+Mobile coverage and relay placement are active areas
+\cite{psocoverage,mobilerelay,marlcoverage}. Software-defined routing
+for mobile and flying networks is reported with mobility models and
+segmented hybrid routing \cite{sdnfish,sdnfanet}. Multi-agent
+reinforcement learning jointly optimises trajectories and communication
+resources, including energy-aware variants with physical validation
+\cite{mahppo,decentralrl,mappo}. Control barrier functions jointly
+address collision avoidance, formation and connectivity
+\cite{cbf1,cbf2,eigencbf}. Benchmarks and simulators exist for routing,
+navigation and swarm physics \cite{camar}.
+
+None of these joins all of: a software-defined WSN control plane with
+flow rules, reporting interval and aggregation as actions; mobile sensor
+robots whose motion changes topology, coverage and relay quality;
+propulsion and radio energy in one budget; congestion and controller
+overhead counted per delivered sensing task; injected network faults
+plus stuck robot and localisation drift; guardrails, evidence checks,
+harmful-action accounting and snapshot rollback covering network state
+and robot pose; and all-repeats success over at least ten repeats on
+seen and unseen layouts. That narrow conjunction is the contribution
+claimed here, and no broader swarm robotics claim is made. The work
+builds on the SSDWSN platform \cite{ssdwsn} and extends repeated-fault
+repair evaluation to mobile nodes.
+
+Contributions are: (i) a typed co-control interface joining motion,
+routing, reporting, aggregation, quarantine, refresh, abstention and
+rollback for software-defined mobile sensor swarms; (ii) a decisive
+comparison against decoupled motion plus network repair at equal total
+energy and controller caps, with static relay placement and do-nothing
+references; (iii) guardrails and relevance-filtered evidence checks as
+measured factors, including estimated-graph guardrails for deployability;
+and (iv) a frozen confirmatory protocol with fixed-density scaling,
+scaled tasks, propulsion sensitivity, a stronger learned entrant and
+pre-stated kill criteria.
+
+This skeleton reports preliminary screening and harder-tier results
+labelled as such. Confirmatory hypotheses, endpoints, seeds, statistics
+and kill criteria are frozen in a separate protocol document.
+
+\section{Related work}
+
+Communication-aware multi-robot planning dynamically modulates
+transmission location by signal strength and payload in heterogeneous
+exploration \cite{art}. Connectivity barrier certificates learn signal
+strength online and maintain pairwise communication quality \cite{conncbf}.
+These establish that robots moving to keep connectivity is not novel.
+
+Task allocation under restricted communication includes cooperative
+load-balancing auctions for spatially distributed tasks with a
+communication-restricted variant \cite{colossi}, and decentralised
+aggregate programming for replanning under failure and segmentation
+\cite{field}. Mobile WSN coverage and relay placement include particle
+swarm deployment for heterogeneous networks \cite{psocoverage}, mobile
+relays under no-transmission zones \cite{mobilerelay}, and multi-agent
+reinforcement learning coverage with vision feedback \cite{marlcoverage}.
+
+Software-defined mobile networking includes Fisheye State Routing
+enhanced by software-defined control under mobility models \cite{sdnfish}
+and segmented hybrid routing for flying ad hoc networks with motion
+prediction \cite{sdnfanet}. Reported speeds in parts of this literature
+are not sensor-mote realistic and are not copied here; ground robots in
+this work move at 0.6 m/s. Multi-agent reinforcement learning jointly
+optimises trajectories and communication allocation with energy fairness
+\cite{mahppo}, reduces communication overhead with sim-to-real transfer
+\cite{decentralrl}, and includes energy-aware policies with depletion
+safety and physical validation \cite{mappo}. Safety and connectivity
+control barrier functions are established components \cite{cbf1,cbf2,
+eigencbf} and are treated as shield prior art, not claimed novelty.
+CAMAR benchmarks continuous-action routing and navigation with a holdout
+protocol \cite{camar}; ARGoS, Webots and Gazebo cover swarm physics at
+different fidelity. None found joins SDWSN flow rules, reporting
+semantics, aggregation, controller overhead, injected faults,
+harmful-action accounting and rollback with robot motion.
+
+\section{Problem definition}
+
+Static motes plus 10 percent ground robots, total 100 nodes in the
+primary tier, 90 static plus 10 robots, with 25 coverage tasks.
+Fixed-density scale tiers are 225 plus 25 robots with 63 tasks in a
+316.2 m square field, and 450 plus 50 robots with 125 tasks in a
+447.2 m square field, holding node density, robot fraction and tasks
+per node constant. Episodes are 600 s in 10 s epochs. This is an epoch
+abstraction with kinematic robots, no physics and no hardware claim.
+
+State comprises estimated pose with localisation uncertainty, battery,
+queue, neighbour graph with link quality, flow rules, reporting and
+aggregation settings, controller-state age, task coverage map, and fault
+and telemetry freshness flags. True pose is separated from estimated
+pose; telemetry reports the estimate.
+
+Typed actions are move-to waypoint, assign relay role, reroute next hop,
+set reporting interval, set aggregation, quarantine or release,
+telemetry refresh, abstain and rollback. Rollback restores flow rules,
+reporting, aggregation, quarantine, robot pose, velocity and task
+assignment; spent energy is counted and never restored. Partial
+rollback reports the exact unrestored count.
+
+Guardrails block collision-course moves, orphaning, loops, critical
+relay quarantine, controller flooding, energy-floor breach, change
+budget breach and moves that predictably partition the network, logging
+prevented harmful actions separately from executed harmful actions.
+Primary confirmatory guardrails use the controller estimated graph only.
+The true-graph partition check used in preliminary harder-tier work is
+demoted to a diagnostic subset. Evidence checks are relevance filtered,
+so stale fields block only writes that rely on them.
+
+Both reporting semantics are labelled in every row: legacy fixed 5 s
+period with learned interval shifting phase only, and corrected variable
+period. Equal caps apply to every agent: 26000 mC per node total energy
+and 90 controller packets per node per episode.
+
+A run passes only if coverage is at least 0.90, packet delivery ratio
+is at least 0.90, collisions are zero and executed harmful actions are
+zero. Objectives are lexicographic, safety first, then completion and
+delivery, then energy per completed task and controller overhead. No
+merged score is reported.
+
+\section{Agents and baselines}
+
+Do-nothing performs no motion and no repair. Static relay placement
+drives robots to relay positions, then repairs the network; its
+placement guardrail interventions are reported separately. Decoupled
+control moves robots to the nearest uncovered task, then applies
+rule-based network repair with no joint scoring. This is the decisive
+baseline. Co-control jointly scores motion targets on coverage,
+connectivity, propulsion cost and partition risk, and co-controls
+reporting, aggregation, rerouting, quarantine, refresh, abstention and
+rollback.
+
+A stronger learned entrant is required for confirmation: small
+function-approximation actor-critic over the same macro-action interface,
+trained on seen layouts only with disjoint training and validation
+seeds, frozen and hashed before evaluation, training budget reported.
+Tabular Q-learning from preliminary work is labelled tabular, never PPO.
+Its preliminary harder-tier pass was 0.696 with 486 budget refusals and
+worst controller overhead, which motivates the stronger entrant. A
+privileged oracle reference with true pose and fault labels is a subset
+reference, not a proven upper bound. A local open-weight language model
+agent through the typed interface is an optional subset, no spend, with
+tokens and latency reported.
+
+\section{Experimental design}
+
+Fault families are link loss, targeted node death, controller partition,
+faulty telemetry, energy hotspot, rule corruption, stuck robot and
+localisation drift, plus six compounds: link plus node, node plus
+hotspot, drift plus link, drift plus node, partition plus stuck, and
+telemetry plus rule. Targeted node death kills task-unique or
+high-degree relays because random death was inert in preliminary work;
+random death is retained as a sensitivity tier. Both semantics and seen
+random-geometric and unseen clustered layouts appear in every tier.
+Core conditions use 10 repeats with paired seeds across agents.
+
+The frozen confirmatory matrix totals 12880 scored episodes: primary
+core at 100 nodes, severity 2 singles, fixed-density scale at 250 and
+500, fixed-area density stress labelled as such, guardrails-off,
+true-graph diagnostic, propulsion sweep, death-mode sensitivity,
+ablations, oracle subset and optional language model subset. Fresh
+confirmatory seeds are disjoint from screening, harder-tier, pilot,
+training and validation seeds. Inference uses paired differences with
+cluster bootstrap intervals, wins, losses and ties, Holm correction
+across primary endpoints, and per-cell reporting. Ceiling and floor
+cells are retained and flagged.
+
+Propulsion central value is 900 mC per metre at 0.6 m/s. At an assumed
+5 V bus this is 4.5 J/m or 2.7 W. The sweep 225 to 3600 mC/m spans
+0.675 to 10.8 W at 5 V. A manufacturer datasheet or peer-reviewed
+measurement anchoring this range must be cited before submission, or
+claims are limited to robustness across an unanchored sensitivity span.
+No single-value energy claim is permitted.
+
+Cross-simulator sanity replays 30 scenarios in ARGoS or Webots for
+motion, collision and coverage ordering only. Network, energy and
+controller metrics are not validated by that subset. If neither
+simulator can be installed without spend, the blocker is reported and
+the check is downgraded to independent kinematic replay, labelled code
+cross-check.
+
+\section{Preliminary results}
+
+All numbers in this section are preliminary screening or harder-tier
+gate results, not confirmatory results.
+
+\subsection{Screening, severity 2}
+
+800 episodes, 90 static motes plus 10 robots, 5 repeats, equal caps.
+Do-nothing pass 0.713, static relay 0.800, decoupled 0.975, co-control
+0.975, tabular reinforcement learning 0.963. Pass$^5$ was 1 in 28/32
+conditions for both decisive agents. Rollback was full in 140/160 and
+partial in 20/160, stuck robot, for both. Zero collisions and zero
+executed harmful actions under guardrails. Paired co-control minus
+decoupled pass was tied exactly, coverage +0.0054, packet delivery
+-0.0007, energy per task about 8.2 percent lower, controller packets
+per delivered reading -0.183 pooled with a semantics split, corrected
+1.126 against 1.596 and legacy 1.699 against 1.594. Several families
+were ceiling or inert at severity 2. Motion mattered: static relay
+placement passed 0.800 at 2.7 times energy per task, and do-nothing
+failed controller partition and rule corruption completely.
+
+\subsection{Harder tier, severity 3 and compounds}
+
+Fresh seeds base 120000, 10 repeats, 2800 core episodes, 8000 episodes
+across tiers. Table~\ref{tab:harder} summarises the core.
+
+\begin{table}[t]
+\centering
+\caption{Preliminary harder-tier core, 90 static motes plus 10 robots,
+severity 3 singles and compounds, 10 repeats. Not confirmatory.}
+\label{tab:harder}
+\begin{tabular}{lrrrrrr}
+\toprule
+Agent & Pass & Coverage & PDR & Energy/task mC & Ctrl/deliv. & Prevented \\
+\midrule
+Do-nothing & 0.421 & 0.821 & 0.767 & 96498 & 2.835 & 0 \\
+Static relay & 0.521 & 0.777 & 0.799 & 181555 & 2.190 & 730 \\
+Decoupled & 0.757 & 0.945 & 0.965 & 39402 & 1.692 & 672 \\
+Co-control & 0.843 & 0.962 & 0.965 & 33813 & 1.500 & 306 \\
+Tabular RL & 0.696 & 0.925 & 0.948 & 33629 & 1.805 & 40 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Paired co-control minus decoupled over 560 pairs: pass +0.086, 95
+percent interval half-width 0.023, 48 wins, 0 losses, 512 ties;
+coverage +0.0165; packet delivery -0.0006; energy per task ratio mean
+0.882, median 0.897, 433/560 wins; controller packets per delivered
+reading -0.192 pooled, corrected 1.198 against 1.693, legacy 1.803
+against 1.691. Pass$^{10}$ conditions were 32/56 against 28/56. Seen
+pass was 0.929 against 0.829, unseen 0.757 against 0.686. Reliability
+gain concentrated where motion must restore coverage under compound
+loss, for example node plus hotspot pass 0.60 against 0.10 and targeted
+node death 1.00 against 0.75, while stuck, telemetry, drift and
+partition singles remained ceiling and hotspot, link and drift plus link
+remained floor-ish for all agents.
+
+Guardrails off, pass fell to 0.671 decoupled and 0.782 co-control, with
+executed harmful actions 216 against 128 and collisions 130 against 76.
+Guardrails are load-bearing for the safety criterion, and co-control
+attempts fewer harmful actions even unguarded.
+
+Propulsion sweep at 225, 450, 900, 1800 and 3600 mC/m: co-control pass
+0.863, 0.850, 0.850, 0.850, 0.825 against decoupled 0.713 at every
+value on four discriminating conditions, paired energy ratio mean
+improving from 0.905 to 0.715 as propulsion rises. The advantage is not
+an artefact of the central value in preliminary data.
+
+Scale 250 fixed-area, 225 plus 25 robots, 1680 episodes: pass tied
+exactly at 0.964, coverage and delivery tied, energy per task 73123
+against 76506 mC, ratio mean 0.957, controller packets per delivered
+reading 1.400 against 1.584. This is efficiency only under density
+increase with redundancy ceiling, fixed 200 by 200 m field and 25 tasks.
+No scale reliability claim is made from it. Fixed-density scaling with
+scaled tasks is required in confirmation.
+
+
+\section{Confirmatory results}
+
+Frozen protocol, fresh seed base 240000, paired seeds, estimated-graph
+guardrails primary, both semantics labelled. Completed 12800 of 12880
+protocol episodes. Optional language model subset, 80 episodes, was
+not run per the protocol reduction order. Inference is paired
+differences with cluster bootstrap over scenario seeds, Holm correction
+across H1 to H4, adjusted $p=0.002$ for pass, energy ratio and
+controller overhead and $p=0.0078$ for pass$^{10}$ condition sign test.
+
+Primary core, 100 nodes, 2800 episodes: do-nothing pass 0.389, static
+relay 0.482, decoupled 0.721, co-control 0.829, linear actor-critic
+0.829. Paired co-control minus decoupled pass +0.107, interval 0.071
+to 0.146, 62 wins, 2 losses, 496 ties. Pass$^{10}$ conditions 36/56
+against 28/56, pass$^5$ estimator 0.673 against 0.511. Energy per task
+ratio mean 0.876, median 0.896, interval 0.850 to 0.881. Controller
+packets per delivered reading difference -0.196 pooled, corrected
+-0.501, legacy +0.109. Co-control executed harmful actions and
+collisions were zero; decoupled executed harmful actions were 8 under
+estimated-graph guardrails. H1 to H5 pass as frozen. Gain concentrated
+in targeted node death, drift plus node, node plus hotspot and link
+plus node. Ceiling and floor-ish families are retained and reported
+per cell in the results record.
+
+The actor-critic entrant was trained on seen layouts only, 360 episodes
+per candidate, hyperparameters selected on disjoint validation seeds,
+selected validation pass 0.9167 against tabular 0.800, frozen and
+hashed before evaluation. Its confirmatory rows are identical to
+co-control on all 560 primary pairs because the learned policy
+collapses to the joint macro-action. It shows the joint macro-action
+is learnable, but it does not independently challenge co-control.
+That downgrade is part of the result.
+
+Fixed-density scale with scaled tasks: 250 nodes co-control pass
+0.442 against decoupled 0.350, paired +0.092, interval 0.042 to 0.142,
+energy ratio 0.719, co-control harmful actions 6, collisions 0.
+500 nodes co-control pass 0.283 against 0.233, paired +0.050, interval
+0.017 to 0.092, energy ratio 0.677, co-control harmful actions 0.
+H6 non-inferiority and efficiency pass, but absolute pass collapses
+for both agents and several 500-node conditions are floor for both.
+The scale claim is relative separation under collapsing absolute
+performance, not scalable absolute reliability. Fixed-area 250 stress,
+density only, co-control pass 0.983 against decoupled 1.000, energy
+ratio 0.955.
+
+Estimated against true-graph guardrails on identical seeds: co-control
+pass identical at 0.850, harmful actions and collisions zero under
+both, prevented actions 138 against 128. H7 passes for co-control.
+Decoupled estimated guardrails missed 8 executed harmful actions.
+Guardrails off, co-control pass 0.782 with 110 harmful actions and 66
+collisions, decoupled pass 0.643 with 202 harmful actions and 162
+collisions. Propulsion sweep 225 to 3600 mC/m preserved paired pass
+difference +0.225 to +0.238 at every value, energy ratio improving
+0.889 to 0.663. H8 passes, with the propulsion range an unanchored
+sensitivity span. Death-mode sensitivity bounds the claim: targeted
+death paired pass difference +0.55, random death 0.00, efficiency
+only under random death. Ablations show motion is load-bearing, no
+motion pass 0.417 against decoupled 0.650 on discriminating
+conditions, network actions contribute, no network pass 0.633, while
+no evidence check and no rollback each pass 0.900 in that subset and
+do not improve pass. Oracle reference pass 0.883 against co-control
+0.875 on discriminating conditions, a reference, not a proven bound.
+
+Cross-simulator sanity was downgraded. ARGoS and Webots were not
+installed and no package was available, so independent kinematic
+replay was used, labelled code cross-check, not cross-simulator
+validation. Coverage difference sign agreement was 27/30. Simulator
+collisions were zero for both agents, replay with simultaneous
+interpolation found 28 collision substeps for decoupled and 0 for
+co-control, so collision occurrence was not preserved for decoupled.
+H10 is downgraded, not passed as validation.
+
+\section{Discussion}
+
+Confirmatory evidence supports reliability plus efficiency at 100
+nodes under compound coverage loss, relative separation at
+fixed-density 250 and 500 nodes under collapsing absolute pass, and
+efficiency only at 250 fixed-area.
+The honest semantics effect must be retained: co-control wins
+controller overhead under corrected reporting, where slow reporting
+works, and loses it under legacy semantics, where the interval is phase
+only and narrower aggregation suppresses less. Pooling without the split
+would mislead.
+
+Limitations are substantial. Epoch abstraction, kinematic robots, no
+physics, no hardware, no channel realism beyond distance loss, retries
+and queues. Propulsion and radio parameters are modelling choices
+needing anchored justification and sensitivity. Estimated-graph guardrails matched true-graph pass for co-control on
+identical seeds with no executed harm on the primary core, but missed
+8 decoupled harmful actions and 6 co-control harmful actions at 250
+nodes, so deployable guardrails are not a safety proof.
+Localisation drift was neutralised by evidence holds plus refresh in
+screening and required drift execution error to bite in the harder tier.
+Targeted node death is discriminating by design; random death
+sensitivity shows the reliability advantage is targeted-death specific
+and efficiency only under random death. The stronger actor-critic
+entrant collapsed to the joint macro-action and matched co-control
+exactly, so a genuinely independent learned challenger remains future
+work.
+
+Kill criteria are pre-stated in the protocol. If confirmatory pass and
+efficiency both fail, if motion never beats static relay placement, if
+estimated guardrails introduce harm or block most useful moves, if
+propulsion sweep reverses the advantage, or if fixed-density scale
+collapses with no efficiency separation, standalone Track I stops and
+mobile scenarios fold into the Track F benchmark.
+
+\section{Conclusion}
+
+SwarmSD-WSN frames mobile sensor repair as joint motion and network
+co-control under one typed, guardrailed, rollback-capable interface,
+evaluated by repeated-fault reliability, harm, controller overhead and
+energy per completed task. Confirmatory fresh-seed results show a reliability and efficiency
+advantage over decoupled control at 100 nodes, relative separation at
+fixed-density 250 and 500 nodes under collapsing absolute pass, and
+efficiency only at 250 fixed-area. Anchored propulsion justification,
+an independent learned challenger and true cross-simulator validation
+remain required before stronger claims.
+
+\section*{Declarations}
+% PLACEHOLDER: confirm every item with Mohammed before submission.
+\textbf{Authorship:} PLACEHOLDER, author list, order and corresponding
+author to be confirmed. \textbf{Funding:} PLACEHOLDER, to be confirmed,
+do not assume no funding. \textbf{Competing interests:} PLACEHOLDER, to
+be confirmed. \textbf{Data and code availability:} PLACEHOLDER, local
+only at draft stage, no GitHub push until confirmatory results are in
+and Mohammed approves branches, licence to be settled before public
+release. \textbf{Ethics:} simulation only, no human or animal subjects,
+to be confirmed in venue wording.
+
+\begin{thebibliography}{99}
+\bibitem{art} ART: dynamic transmission location modulation by signal
+strength and payload in heterogeneous robot exploration, 2026.
+\url{https://arxiv.org/html/2602.12074v1}
+\bibitem{conncbf} Data-driven connectivity barrier certificates for
+pairwise communication quality in robot teams, 2024.
+\url{https://ar5iv.labs.arxiv.org/html/2410.05798}
+\bibitem{colossi} CoLoSSI: Multi-Robot Task Allocation in Spatially
+Distributed and Communication Restricted Environments, IEEE Access,
+2024. DOI 10.1109/ACCESS.2024.3434645.
+\bibitem{field} Field-based runtime replanning under robot failure and
+network segmentation, ACSOS, 2025. DOI 10.1109/acsos66086.2025.00017.
+\bibitem{psocoverage} Particle swarm deployment for heterogeneous
+wireless sensor networks, Scientific Reports, 2025.
+\url{https://pubmed.ncbi.nlm.nih.gov/40781481/}
+\bibitem{mobilerelay} Mobile relays strongly connecting fixed terminals
+under no-transmission zones, 2025. \url{http://arxiv.science/abs/2504.03747}
+\bibitem{marlcoverage} Multi-agent reinforcement learning mobile sensor
+coverage with vision feedback, 2025.
+\url{http://arxiv.science/abs/2508.14676}
+\bibitem{sdnfish} Software-defined enhanced Fisheye State Routing for
+mobile wireless sensor networks, 2025.
+\url{https://www.iieta.org/journals/isi/paper/10.18280/isi.301121}
+\bibitem{sdnfanet} Software-defined segmented hybrid routing for flying
+ad hoc networks, Sensors, 2025. DOI 10.3390/s25051417.
+\bibitem{mahppo} MAHPPO-AM: joint trajectory and communication resource
+allocation with energy fairness, 2025.
+\url{http://searcharxiv.org/abs/2509.23905}
+\bibitem{decentralrl} Decentralised reinforcement learning for robotic
+swarms with communication overhead reduction and sim-to-real transfer,
+2025. \url{https://www.accscience.com/journal/EIR/articles/online_first/5791}
+\bibitem{mappo} Energy-aware MAPPO with depletion safety and physical
+robot validation, 2026. \url{https://www.mdpi.com/2218-6581/15/5/95}
+\bibitem{cbf1} Nested control barrier functions for collision avoidance,
+formation and connectivity, 2025. DOI 10.1080/00207721.2025.2583240.
+\bibitem{cbf2} Non-smooth control barrier functions for collision
+avoidance and global connectivity, 2025.
+DOI 10.1016/j.robot.2025.105272.
+\bibitem{eigencbf} Eigen-estimator control barrier function global
+connectivity maintenance, Unmanned Systems, 2025.
+DOI 10.1142/S2301385026500573.
+\bibitem{camar} CAMAR: continuous-action multi-agent reinforcement
+learning routing and navigation benchmark with holdout protocol, 2025.
+\url{https://arxiv.org/html/2508.12845v2/}
+\bibitem{ssdwsn} Software-defined wireless sensor networks platform,
+IEEE Access, 2024. DOI 10.1109/ACCESS.2024.3362353.
+\end{thebibliography}
+
+\end{document}
