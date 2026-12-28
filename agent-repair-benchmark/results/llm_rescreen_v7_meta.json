@@ -1,0 +1,26 @@
+{
+ "wall_s": 314.3,
+ "rows": 90,
+ "families": [
+  "link_loss",
+  "node_death",
+  "faulty_telemetry"
+ ],
+ "severity": 2,
+ "semantics": [
+  "legacy_fixed_5s_phase_shift",
+  "corrected_variable_period"
+ ],
+ "splits": [
+  [
+   "seen",
+   "random_geometric"
+  ]
+ ],
+ "repeats": 5,
+ "llm_max_calls": 6,
+ "llm_agent_version": "allowed_tuples_relevance_v7",
+ "llm_max_actions_per_call": 3,
+ "llm_max_tokens": 192,
+ "seed_base": 7000
+}
