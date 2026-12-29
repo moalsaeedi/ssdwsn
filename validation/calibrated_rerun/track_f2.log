@@ -1,0 +1,25 @@
+resuming: 20 rows, 23 cells left
+base cell 1/23 rows=40 elapsed=411s
+base cell 2/23 rows=60 elapsed=411s
+base cell 3/23 rows=80 elapsed=411s
+base cell 4/23 rows=100 elapsed=411s
+base cell 5/23 rows=120 elapsed=411s
+base cell 6/23 rows=140 elapsed=411s
+base cell 7/23 rows=160 elapsed=411s
+base cell 8/23 rows=180 elapsed=411s
+base cell 9/23 rows=200 elapsed=412s
+base cell 10/23 rows=220 elapsed=507s
+base cell 11/23 rows=240 elapsed=507s
+base cell 12/23 rows=260 elapsed=667s
+base cell 13/23 rows=280 elapsed=1309s
+base cell 14/23 rows=300 elapsed=1309s
+base cell 15/23 rows=320 elapsed=1309s
+base cell 16/23 rows=340 elapsed=1309s
+base cell 17/23 rows=360 elapsed=1842s
+base cell 18/23 rows=380 elapsed=1842s
+base cell 19/23 rows=400 elapsed=1842s
+base cell 20/23 rows=420 elapsed=1842s
+base cell 21/23 rows=440 elapsed=1842s
+base cell 22/23 rows=460 elapsed=1842s
+base cell 23/23 rows=480 elapsed=1842s
+wrote /home/hatch/workspace/research/ssdwsn-program/validation/calibrated_rerun/track_f_rows.json rows=480 wall=1842s

@@ -4,7 +4,7 @@
 3 agents x 6 fault families x severity 2 x 2 reporting semantics x
 seen/unseen split x 5 repeats = 360 agent episodes, plus paired
 no-fault baselines and do-nothing inert checks (cached per instance).
-25 motes, 600 s episodes. This is a screening run, not the paper matrix.
+25 motes, 600 s episodes. This is a screening run, not the confirmatory matrix.
 """
 import json
 import time

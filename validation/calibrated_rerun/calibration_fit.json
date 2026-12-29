@@ -1,0 +1,189 @@
+{
+ "anchor": "ns-3.41 legacy-sync-fanout, validation/crossval/CROSS_VALIDATION.md, archived topologies, 600 s, seeds 5/6/7, always-on radios",
+ "candidates_means_seeds_5_6_7": {
+  "A_dutyoff_cca-85_cap0": {
+   "100": [
+    0.985,
+    0.126,
+    14.6
+   ],
+   "25": [
+    0.996,
+    0.412,
+    8.0
+   ],
+   "50": [
+    0.993,
+    0.234,
+    10.4
+   ],
+   "params": {
+    "capture_sinr_db": 0,
+    "cca_threshold_dbm": -85,
+    "duty_cycling": false
+   }
+  },
+  "B_A_cap-3": {
+   "100": [
+    0.988,
+    0.204,
+    14.5
+   ],
+   "25": [
+    0.997,
+    0.459,
+    7.9
+   ],
+   "50": [
+    0.994,
+    0.312,
+    10.3
+   ],
+   "params": {
+    "capture_sinr_db": -3,
+    "cca_threshold_dbm": -85,
+    "duty_cycling": false
+   }
+  },
+  "C_A_mac_min_be4": {
+   "100": [
+    0.984,
+    0.175,
+    20.2
+   ],
+   "25": [
+    0.997,
+    0.49,
+    10.8
+   ],
+   "50": [
+    0.993,
+    0.308,
+    14.3
+   ],
+   "params": {
+    "capture_sinr_db": 0,
+    "cca_threshold_dbm": -85,
+    "duty_cycling": false,
+    "mac_min_be": 4
+   }
+  },
+  "D_A_mac_min_be4_cap-3_CHOSEN": {
+   "100": [
+    0.988,
+    0.263,
+    20.2
+   ],
+   "25": [
+    0.997,
+    0.532,
+    10.8
+   ],
+   "50": [
+    0.994,
+    0.386,
+    14.3
+   ],
+   "params": {
+    "capture_sinr_db": -3,
+    "cca_threshold_dbm": -85,
+    "duty_cycling": false,
+    "mac_min_be": 4
+   }
+  },
+  "E_A_mac_min_be5": {
+   "100": [
+    0.978,
+    0.227,
+    30.0
+   ],
+   "25": [
+    0.996,
+    0.555,
+    16.1
+   ],
+   "50": [
+    0.992,
+    0.375,
+    21.5
+   ],
+   "params": {
+    "capture_sinr_db": 0,
+    "cca_threshold_dbm": -85,
+    "duty_cycling": false,
+    "mac_min_be": 5
+   }
+  },
+  "F_wake16Hz_cca-85_cap0": {
+   "100": [
+    0.929,
+    0.202,
+    58.9
+   ],
+   "25": [
+    0.986,
+    0.524,
+    22.9
+   ],
+   "50": [
+    0.963,
+    0.327,
+    36.5
+   ],
+   "params": {
+    "capture_sinr_db": 0,
+    "cca_threshold_dbm": -85,
+    "duty_cycling": true,
+    "wake_interval_s": 0.0625
+   }
+  },
+  "G_protocol_default_uncalibrated": {
+   "100": [
+    0.607,
+    0.048,
+    97.8
+   ],
+   "25": [
+    0.927,
+    0.215,
+    50.0
+   ],
+   "50": [
+    0.84,
+    0.064,
+    72.0
+   ],
+   "params": {}
+  }
+ },
+ "chosen_preset": {
+  "name": "ns3_41_legacy_sync_v1",
+  "duty_cycling": false,
+  "cca_threshold_dbm": -83.0,
+  "capture_sinr_db": -3.0
+ },
+ "note": "Independent sweep here; shared preset ns3_41_legacy_sync_v1 from the parallel calibration task (duty_cycling=False, cca_threshold_dbm=-83, capture_sinr_db=-3, macMinBE at IEEE default) adopted for the reruns when it appeared in the workspace. Candidate B above (cca -85, cap -3) is the closest swept analogue.",
+ "ns3_targets": {
+  "100": {
+   "data_delay_ms": 19.1,
+   "data_pdr": 0.982,
+   "report_pdr": 0.243
+  },
+  "25": {
+   "data_delay_ms": 9.6,
+   "data_pdr": 0.997,
+   "report_pdr": 0.492
+  },
+  "50": {
+   "data_delay_ms": 13.2,
+   "data_pdr": 0.991,
+   "report_pdr": 0.362
+  }
+ },
+ "residuals_chosen_vs_ns3": "data PDR within +0.006 at all sizes; report delivery +0.02 to +0.04 high; delay +1.1 to +1.2 ms high. Duty cycling off matches the ns-3 anchor configuration (always-on); this preset is not calibrated to a duty-cycled deployment.",
+ "value_order": [
+  "data_pdr",
+  "report_delivered_frac",
+  "mean_data_delay_ms"
+ ]
+}

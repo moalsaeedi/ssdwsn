@@ -20,11 +20,14 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_PLATFORM = Path(__file__).resolve().parents[3] / "platform-fast-simulator"
+_PLATFORM = next((p for p in (Path(__file__).resolve().parents[1] / "platform",
+                              Path(__file__).resolve().parents[3] / "platform-fast-simulator")
+                  if (p / "fastsim").is_dir()),
+                 Path(__file__).resolve().parents[1] / "platform")
 if str(_PLATFORM) not in sys.path:
     sys.path.insert(0, str(_PLATFORM))
 
-from fastsim import Simulator, SimConfig
+from fastsim import ProtocolConfig, Simulator, SimConfig
 from fastsim.config import REPORTING_SEMANTICS
 from fastsim.stats import mean_ci, pass_k
 
@@ -133,6 +136,13 @@ class ExperimentConfig:
     area_side_m: float = None
     action_space_version: int = 1
     scale_tier: str = "core"
+    # Protocol-fidelity sensitivity mode (platform fastsim layer).
+    # Default False preserves every existing result exactly. When True,
+    # SimConfig(protocol_fidelity=True) replaces the abstract link,
+    # energy and controller models; protocol_overrides are
+    # ProtocolConfig field overrides recorded in every row.
+    protocol_fidelity: bool = False
+    protocol_overrides: dict = None
 
     def validate(self):
         if self.repeats < MIN_REPEATS:
@@ -159,7 +169,10 @@ class ExperimentRunner:
                         warmup=self.config.warmup,
                         reporting_semantics=semantics,
                         action_space_version=self.config.action_space_version,
-                        auto_recompute_on_fault=False)
+                        auto_recompute_on_fault=False,
+                        protocol_fidelity=self.config.protocol_fidelity,
+                        protocol=ProtocolConfig(
+                            **(self.config.protocol_overrides or {})))
         return topo, cfg
 
     def _guard_cfg(self):
@@ -245,6 +258,9 @@ class ExperimentRunner:
             "density_per_km2": round(self.config.n_motes / ((self.config.area_side_m or 70.0 * (self.config.n_motes ** 0.5)) / 1000.0) ** 2, 2),
             "scale_tier": self.config.scale_tier,
             "action_space_version": self.config.action_space_version,
+            "protocol_fidelity": int(self.config.protocol_fidelity),
+            "protocol_overrides": json.dumps(
+                self.config.protocol_overrides or {}, sort_keys=True),
             "connected_fraction": round((topo.settings or {}).get("connected_fraction", 0.0), 4),
             "topology_attempt": (topo.settings or {}).get("attempt", 0),
             "queue_drops": result.metrics.get("queue_drops", 0),
@@ -278,6 +294,9 @@ class ExperimentRunner:
             "rollback_probe_status": rb.status,
             "rollback_not_restored": len(rb.not_restored),
         }
+        for _k, _v in result.metrics.items():
+            if _k.startswith("pf_"):
+                row[_k] = round(_v, 4) if isinstance(_v, float) else _v
         row.update(env.summary())
         if hasattr(agent, "usage_summary"):
             row.update(agent.usage_summary())

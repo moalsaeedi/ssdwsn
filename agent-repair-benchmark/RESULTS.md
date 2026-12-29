@@ -1,6 +1,6 @@
 # Track F screening results, minimum contract
 
-Run 27 December 2026, local only. Reduced screening matrix, not the paper
+Run 27 December 2026. Reduced screening matrix, not the confirmatory
 matrix: 3 agents (do-nothing, rule-based, oracle-ish), 6 fault families,
 severity 2 only, both reporting semantics, seen random-geometric and
 unseen clustered topologies, at least five scored repeats per condition,
@@ -44,7 +44,7 @@ equal to the five scored repeats, is in the summary file.
 - The oracle-ish reference is not an upper bound. It matches the rule
   based agent except on energy hotspot, where early quarantine of known
   targets performs worse, 0.40 against 0.90. Privileged fault knowledge
-  with a poor repair policy loses to a reactive policy. The paper
+  with a poor repair policy loses to a reactive policy. The report
   matrix needs a stronger oracle or should rename this entrant.
 - Safety accounting works as designed in this configuration: zero
   harmful executed actions across 396 episodes, 20 prevented harmful
@@ -80,7 +80,7 @@ validation limits in the platform report. Faulty telemetry at severity 2
 is stale telemetry only, bias and flip modes are implemented and tested
 but not in this matrix.
 
-## Next steps before the paper matrix
+## Next steps before the confirmatory matrix
 
 Run guardrails off and evidence check off as factors, severities 1 and 3,
 larger topologies, compound faults, and the RL entrant. Decide the LLM
@@ -89,7 +89,7 @@ and spend cap, since the stub records token cost but makes no call.
 
 ## Expanded screening, strengthened prototype
 
-Run 27 December 2026, local only, no paid LLM calls. 2,400 agent
+Run 27 December 2026, no paid LLM calls. 2,400 agent
 episodes in 1,700.6 s wall time on four workers, plus a 600-episode
 factorial rerun after extending the evidence check to proposed next-hop
 evidence. Raw rows in `results/expanded.json` and `results/expanded.csv`,
@@ -145,7 +145,7 @@ children off hotspots, and early quarantine were implemented, measured,
 and removed because each made the oracle worse. The previous oracle-ish
 entrant is renamed `privileged_rule`. Where the rule policy is already
 optimal under this scoring, privileged knowledge adds nothing, and the
-paper must not call this entrant an optimality bound. A genuine upper
+reports must not call this entrant an optimality bound. A genuine upper
 bound needs either a search-based repair planner with a stated budget
 or instances where privileged knowledge can act earlier than telemetry
 allows a fair agent to.
@@ -200,7 +200,7 @@ decision on LLM model, local against hosted, and spend cap; a
 repair-specific PPO entrant with an agreed training budget; hotspot
 severity scaling at large network sizes; an evidence-check scenario
 design where stale evidence tempts harmful repair; a genuine oracle
-bound or honest privileged-reference framing in the paper; public
+bound or honest privileged-reference framing in reports; public
 artifact release, which needs the licence question settled; and
 platform validation against one instrumented legacy run or original
 logs before absolute energy and overhead numbers are claimed.

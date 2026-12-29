@@ -1,8 +1,7 @@
 # Track F prototype: SDWSN-RepairBench minimum contract
 
-Wave 1 prototype, local only. Nothing here has been pushed to GitHub and
-Mohammed's SSDWSN clone has not been edited. It builds on the platform
-fast simulator at `../../../platform-fast-simulator/fastsim`.
+Wave 1 prototype. It builds on the bundled platform fast simulator
+at `platform/fastsim`.
 
 ## What is implemented
 
@@ -110,7 +109,7 @@ Expanded screening matrix (`run_expanded.py`, outputs
 guardrails on/off crossed with evidence check on/off at severity 3,
 and 100 and 250 mote scale tiers, with do-nothing, rule-based, oracle
 reference and frozen `rl_tabular` entrants. Interpretation of both
-runs in `RESULTS.md`. Neither is the confirmatory paper matrix: five
+runs in `RESULTS.md`. Neither is the confirmatory matrix: five
 repeats is the pass^k floor, one unseen family, 600 s episodes, no LLM
 entrant yet.
 
@@ -125,3 +124,15 @@ controller-partition state, energy-hotspot drain, rule-corruption and
 stale-restart fault handling, delivery-coverage and orphan metrics,
 report counts, total energy and controller totals, and per-node attempt
 and delivery records for windowed scoring.
+
+## Protocol-fidelity mode
+
+`ExperimentConfig(protocol_fidelity=True, protocol_overrides={...})`
+runs episodes on the platform protocol layer (802.15.4 CSMA/CA,
+collisions and capture, ACK retries, 6LoWPAN fragmentation, RPL
+control traffic, duty cycling, radio-state energy) instead of the
+default surrogate medium. Default off preserves existing results
+exactly; every row records `protocol_fidelity`, the overrides and
+`pf_*` metrics. It is a stress sensitivity, not a calibrated
+predictor: see `../validation/README.md` for the ns-3 cross-check and
+fidelity limits, and `tests/test_protocol_fidelity_wiring.py`.

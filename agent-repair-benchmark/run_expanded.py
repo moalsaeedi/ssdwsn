@@ -13,7 +13,7 @@ semantics labelled in every row:
 Agents: do-nothing (core and compound only), rule-based, oracle
 reference (privileged), rl_tabular (frozen after seen-topology
 training). No LLM entrant, no paid calls. This is an expanded
-screening matrix, not the confirmatory paper matrix: five repeats is
+screening matrix, not the confirmatory matrix: five repeats is
 the pass^k floor, one unseen family, 600 s episodes.
 """
 import json

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from .config import SimConfig
 from .policies import SDNWISELike
+from .protocol_sim import ProtocolFidelityMixin
 
 DATA, BEACON, REPORT, REQUEST, RESPONSE = "data", "beacon", "report", "request", "response"
 BEACON_ACK = "beacon_ack"  # rxBeacon replies with an acked beacon
@@ -38,6 +39,13 @@ class Packet:
     retries: int = 0
     aggregated: bool = False
     aggregated_by: str = None
+    # Protocol-fidelity fields (unused unless protocol_fidelity=True):
+    # RPL rank/distance carried in a DIO, OpenFlow request/response path.
+    pf_rank: int = 0
+    pf_hop_distance: int = 0
+    pf_target: str = None
+    pf_path: tuple = ()
+    pf_path_idx: int = 0
 
 
 @dataclass(slots=True)
@@ -71,6 +79,28 @@ class NodeState:
     max_process_queue: int = 0
     drain_mc_per_s: float = 0.0
     last_drain_t: float = 0.0
+    # Protocol-fidelity state (unused unless protocol_fidelity=True).
+    pf_seq: int = 0
+    pf_mac_ready_at: float = 0.0
+    pf_wake_phase: float = 0.0
+    pf_awake_until: float = 0.0
+    pf_tx_time: float = 0.0
+    pf_rx_time: float = 0.0
+    pf_idle_time: float = 0.0
+    pf_active_since_baseline: float = 0.0
+    pf_last_baseline_t: float = 0.0
+    pf_parent: str = None
+    pf_rank: int = 0
+    pf_parent_failures: int = 0
+    pf_orphan_since: float = None
+    pf_repair_reason: str = ""
+    pf_repair_prior: tuple = ()
+    pf_repair_exclude: str = None
+    pf_last_repair_t: float = -1e18
+    pf_candidates: dict = field(default_factory=dict)
+    pf_trickle_interval: float = 0.0
+    pf_trickle_heard: int = 0
+    pf_trickle_gen: int = 0
 
 
 @dataclass
@@ -83,7 +113,7 @@ class RunResult:
     reporting_semantics: str = ""
 
 
-class Simulator:
+class Simulator(ProtocolFidelityMixin):
     def __init__(self, topology, config=None, policy=None, faults=None,
                  control_period=15.0):
         self.topo = topology
@@ -160,6 +190,8 @@ class Simulator:
         self.rollbacks = 0
         self.rollback_successes = 0
         self._snapshots = {}
+        if self.cfg.protocol_fidelity:
+            self._pf_init()
 
     # ----- routing -----------------------------------------------------
     def _install_default_routes(self):
@@ -242,6 +274,10 @@ class Simulator:
                             + self.cfg.link_loss_coeff * frac ** self.cfg.link_loss_exponent))
         else:
             p = self.cfg.link_loss_prob
+        return max(p, self._fault_loss_prob(t, u, v))
+
+    def _fault_loss_prob(self, t, u, v):
+        p = 0.0
         key = (id(self.faults), len(self.faults))
         if key != self._link_fault_cache_key:
             self._link_fault_cache_key = key
@@ -296,6 +332,9 @@ class Simulator:
 
     def _send_hop(self, t, pkt, src, dst):
         """Serialise on the sender radio, then schedule arrival."""
+        if self.cfg.protocol_fidelity:
+            self._pf_send_hop(t, pkt, src, dst)
+            return
         st = self.nodes[src]
         if not st.alive or dst is None:
             self.dropped += 1
@@ -376,6 +415,9 @@ class Simulator:
             # Request travels to sink/controller, response installs the flow.
             # Counted as controller overhead, delayed by ctrl_delay per hop
             # response. During controller failure the packet is dropped.
+            if self.cfg.protocol_fidelity and self.cfg.protocol.openflow:
+                self._pf_flow_miss(t, pkt, at)
+                return
             if self._controller_down(t, at):
                 self.dropped += 1
                 st.drops += 1
@@ -425,8 +467,19 @@ class Simulator:
                 targets = f.params.get("node_ids")
         obs = {}
         for nid, st in self.nodes.items():
-            loss_raw = {v: self._loss_prob(t, nid, v)
-                        for v, _ in self.adj[nid]}
+            if self.cfg.protocol_fidelity:
+                # Predicted loss from RSSI margin over sensitivity,
+                # logistic in dB; injected fault loss still applies.
+                import math as _math
+                loss_raw = {}
+                for v, _ in self.adj[nid]:
+                    margin = self._pf_rssi(nid, v) \
+                        - (self.pf.receiver_sensitivity_dbm + 6.0)
+                    p_loss = 1.0 / (1.0 + _math.exp(max(-30.0, min(30.0, margin / 3.0))))
+                    loss_raw[v] = max(p_loss, self._fault_loss_prob(t, nid, v))
+            else:
+                loss_raw = {v: self._loss_prob(t, nid, v)
+                            for v, _ in self.adj[nid]}
             loss_by = {v: round(lp, 4) for v, lp in loss_raw.items()}
             o = {"is_sink": nid == self.sink_id, "alive": st.alive,
                  "batt": st.batt, "batt_frac": st.batt / st.spec.batt,
@@ -504,6 +557,8 @@ class Simulator:
                 st.aggregate = a.aggregate
             if harmful:
                 self.harmful_actions += 1
+            if self.cfg.protocol_fidelity and a.next_hop is not None:
+                self._pf_on_parent_action(t, a.node_id)
             entry = {"t": t, "node": a.node_id, "source": source,
                      "next_hop": a.next_hop, "report_tti_ms": a.report_tti_ms,
                      "aggregate": a.aggregate, "reason": a.reason,
@@ -536,8 +591,10 @@ class Simulator:
                        "sense", nid)
             phase = (st.report_tti_ms / 1000) if cfg.legacy_report_phase_only else 0.0
             self._push(cfg.report_start + phase, "report", nid)
-            self._push(cfg.beacon_period, "beacon", nid)
-        self._push(cfg.beacon_period, "beacon", self.sink_id)
+            if not (cfg.protocol_fidelity and cfg.protocol.rpl):
+                self._push(cfg.beacon_period, "beacon", nid)
+        if not (cfg.protocol_fidelity and cfg.protocol.rpl):
+            self._push(cfg.beacon_period, "beacon", self.sink_id)
         self._push(cfg.warmup, "control", None)
         for f in self.faults:
             self._push(f.at, "fault", f)
@@ -572,7 +629,11 @@ class Simulator:
                 self._push(t + period, "report", payload)
             elif kind == "beacon":
                 st = self.nodes[payload]
-                if st.alive:
+                if st.alive and cfg.protocol_fidelity:
+                    self._pf_send_broadcast(
+                        t, Packet(BEACON, payload, None, t, SIZES[BEACON], 1),
+                        payload)
+                elif st.alive:
                     for v, _ in self.adj[payload]:
                         if self.nodes[v].distance > st.distance:
                             self._send_hop(t, Packet(BEACON, payload, v, t,
@@ -654,6 +715,36 @@ class Simulator:
                     self._deliver(t, pkt)
                 else:
                     self._forward(t, pkt, dst)
+            elif kind == "pf_cca":
+                self._pf_cca(t, payload)
+            elif kind == "pf_frame_end":
+                self._pf_frame_end(t, payload[0], payload[1])
+            elif kind == "pf_ack_end":
+                self._pf_ack_end(t, payload[0], payload[1])
+            elif kind == "pf_ack_timeout":
+                self._pf_retry_or_fail(t, payload)
+            elif kind == "pf_broadcast_rx":
+                self._pf_broadcast_rx(t, payload[0], payload[1],
+                                      payload[2], payload[3])
+            elif kind == "pf_broadcast_done":
+                self._pf_release_mac(t, payload)
+            elif kind == "pf_trickle_tx":
+                self._pf_trickle_tx(t, payload[0], payload[1])
+            elif kind == "pf_trickle_end":
+                self._pf_trickle_end(t, payload[0], payload[1])
+            elif kind == "pf_dao_send":
+                self._pf_dao_send(t, payload)
+            elif kind == "pf_repair_decide":
+                self._pf_repair_decide(t, payload[0], payload[1])
+            elif kind == "pf_of_controller":
+                self._pf_controller_respond(t, payload)
+            elif kind == "pf_of_timeout":
+                self._pf_of_timeout(t, payload)
+            elif kind == "pf_of_response_send":
+                resp, nxt = payload
+                self._pf_send_hop(t, resp, self.sink_id, nxt)
+            elif kind == "pf_of_install_direct":
+                self._pf_flow_mod_installed(t, payload)
             elif kind == "control":
                 # Sample controller-state age for every mote, so freshness
                 # is a time average, not an end-of-run phase artefact.
@@ -664,7 +755,12 @@ class Simulator:
                         if self.nodes[nid].distance < 10 ** 9:
                             self.state_age_reachable_samples.append(_age)
                 self._charge_drain(t)
-                self.refresh_distances()
+                if cfg.protocol_fidelity:
+                    self._pf_baseline_charge(t)
+                    self._pf_parent_check(t)
+                if not (cfg.protocol_fidelity and cfg.protocol.rpl):
+                    # Under RPL, rank/distance come from DIOs, not BFS.
+                    self.refresh_distances()
                 _tel = (self._telemetry(t)
                         if getattr(self.policy, "needs_telemetry", True) else {})
                 if getattr(self.policy, "acts_during_controller_failure", False):
@@ -678,7 +774,13 @@ class Simulator:
                                         "phase": kind})
                 if f.kind == "dead_node" and f.target in self.nodes:
                     self.nodes[f.target].alive = (kind == "fault_end")
-                    if self.cfg.auto_recompute_on_fault:
+                    if cfg.protocol_fidelity and cfg.protocol.rpl:
+                        if kind == "fault":
+                            # Parent repair via DIS/DIO, not recompute.
+                            self._pf_on_dead_node(t, f.target)
+                        else:
+                            self._pf_trickle_reset(t, f.target)
+                    elif self.cfg.auto_recompute_on_fault:
                         self._recompute_routes()
                 elif f.kind == "controller_failure" and kind == "fault" and f.params.get("stale_state"):
                     # Restart with stale state: flows cleared, some routes wrong.
@@ -726,8 +828,13 @@ class Simulator:
         cfg = self.cfg
         self._charge_drain(cfg.sim_time)
         motes = [st for nid, st in self.nodes.items() if nid != self.sink_id]
-        for st in motes:  # keep-alive over the whole run, charged at the end
-            st.batt = max(0.0, st.batt - cfg.keep_alive_mc_per_s * cfg.sim_time)
+        if cfg.protocol_fidelity:
+            # Radio-state energy already charged; settle the baseline.
+            # Legacy keep-alive is not added (would double count).
+            self._pf_baseline_charge(cfg.sim_time)
+        else:
+            for st in motes:  # keep-alive over the whole run, at the end
+                st.batt = max(0.0, st.batt - cfg.keep_alive_mc_per_s * cfg.sim_time)
         delays = [d for d, _ in self.delivered]
         thr = [x for _, x in self.delivered]
         ec = [(st.spec.batt - st.batt) / cfg.sim_time for st in motes]
@@ -797,6 +904,8 @@ class Simulator:
             "rollbacks": self.rollbacks,
             "rollback_successes": self.rollback_successes,
         }
+        if cfg.protocol_fidelity:
+            metrics.update(self._pf_metrics())
         return RunResult(metrics=metrics, action_log=self.action_log,
                          fault_log=self.fault_log, seed=cfg.seed,
                          policy=self.policy.name,

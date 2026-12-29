@@ -8,7 +8,13 @@ from fastsim.faults import controller_failure, dead_nodes, faulty_telemetry, lin
 from fastsim.policies import Action, AdaptiveReportHeuristic, SDNWISELike
 from fastsim.stats import paired_effect, pass_k, summarise
 
-TOPO = Path(__file__).resolve().parents[4] / "mp-atcnsf/ssdwsn/outputs/topo/sim_topo25.json"
+TOPO = next((c for c in (Path(__file__).resolve().parents[3]
+                         / "validation/crossval/topologies/sim_topo25.json",
+                         Path(__file__).resolve().parents[4]
+                         / "mp-atcnsf/ssdwsn/outputs/topo/sim_topo25.json")
+             if c.exists()),
+            Path(__file__).resolve().parents[4]
+            / "mp-atcnsf/ssdwsn/outputs/topo/sim_topo25.json")
 
 
 def run(seed=5, sim_time=600, faults=None, policy=None, topo=None):

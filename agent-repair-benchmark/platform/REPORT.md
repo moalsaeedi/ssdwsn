@@ -1,8 +1,7 @@
 # Platform track: fast reproducible experiment layer for SSDWSN
 
 Date: 27 December 2026. Status: audit complete, design complete, minimal
-runnable skeleton built and tested in this directory. No GitHub push was
-made. No result in this report is invented: code claims carry file and line
+runnable skeleton built and tested in this directory. No result in this report is invented: code claims carry file and line
 evidence from the local clone at `~/workspace/research/mp-atcnsf/ssdwsn`,
 archived numbers come from the CSV files under
 `~/workspace/research/mp-atcnsf/exp/outputs/results`, and skeleton numbers
@@ -23,7 +22,7 @@ simulated time.
 
 Two cautions define the rest of this report. First, the legacy code has
 several semantics that are almost certainly unintended, listed in
-Section 3, and any paper must state whether it reproduces legacy
+Section 3, and any report must state whether it reproduces legacy
 semantics or corrected semantics, because the two give different
 conclusions, most importantly for report-interval adaptation. Second,
 the archived results are usable for ordering and magnitude validation
@@ -157,11 +156,8 @@ skeleton exposes each as a named `SimConfig` flag.
    next-hop choice, or phase alignment. The skeleton defaults to
    legacy phase-only behaviour (`legacy_report_phase_only=True`) and
    can switch to true period control for corrected-semantics studies.
-   Mohammed should decide which semantics future papers claim, and
-   the MP-ATCNSF manuscript wording on report adaptation should be
-   checked against this before submission. That check is flagged
-   here, not done here, because the manuscript is awaiting co-author
-   approval.
+   Which semantics a given study claims must be decided explicitly
+   and stated with every result.
 2. Receive energy ignores duration. `Battery.receivedRadio` at
    `ssdwsn/data/battery.py:48` to `battery.py:51` subtracts a flat
    19.7 mC per received packet, with the duration-scaled version
@@ -535,7 +531,7 @@ faults, telemetry bias isolation, harmful-action detection and
 rollback restoration, adaptive-policy action logging, and statistics
 guards.
 
-Next, in order, each with tests before use in any paper:
+Next, in order, each with tests before use in any report:
 
 1. Observation emitter matching the 23 legacy columns, tested field
    by field against `agent.py` definitions.
@@ -570,9 +566,7 @@ Next, in order, each with tests before use in any paper:
    must be labelled as such.
 4. Training compute allowance per learning baseline, and whether a
    GPU machine is available, since that sets feasible PPO budgets.
-5. GitHub sign-in on this VM and licence confirmation, already noted
-   in PROGRAM.md, before any of this is pushed. Nothing was pushed
-   from this track.
+5. Licence confirmation (GPL-3.0, see LICENSE and CITATION.cff).
 6. Success criteria for pass^k fault conditions, to be fixed with
    Track F before its first runs.
 

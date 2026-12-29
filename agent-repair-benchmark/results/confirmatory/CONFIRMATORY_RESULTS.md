@@ -8,7 +8,7 @@ LLM core interface: 680 eps, 2929 calls, parse fail 0.0147, invalid 0.4324/ep, w
 Validity flags: do-nothing 0.600 core link_loss sev1 unseen both semantics (>0.20); do-nothing 1.000 stale S3 all cells (abstention correct, discriminates unsafe action not delivery); hotspot sev1 entirely inert, hotspot sev2 inert >20% before replacement; 38/68 scored core cells ceiling, 2 floor, >quarter threshold so discriminating claim downgraded to descriptive for ceiling families.
 Secondary: core pass rule/RL/oracle 0.9206, LLM 0.7088, do-nothing 0.2059. Hard compound oracle 0.765, rule 0.590, RL 0.425, LLM 0.175. Stale rule/oracle 0.9333, RL 0.6917, LLM 0.3833. Scale rule/oracle 0.9417, RL 0.925, LLM 0.2167. Legacy stress repair 0.300, LLM/do 0, never pooled capped. No-fault 1.0 all.
 Semantics paired 2800: corrected-legacy reports +10795.5, ctrl packets +9128.8, coverage ~0. Surrogate relative.
-Tests: 47 unittest pass. Analysis: analysis_summary.json, per_cell.csv, by_tier_agent.csv. Manuscript updated labelled confirmatory vs preliminary screening. No GitHub push.
+Tests: 47 unittest pass. Analysis: analysis_summary.json, per_cell.csv, by_tier_agent.csv. Results labelled confirmatory vs preliminary screening.
 
 ## Scale amendment, 28 Dec 2026
 Complete 780/780, 0 inert, 0 missing, secondary descriptive, geometries never pooled, v2 rows (core scale v1, trend confounded). 500 fixed-density rule/RL/oracle 0.833 [0.733,0.917] pass5 0.545, LLM 0.200 [0.067,0.367], do-nothing 0.167, harmful 0. 500 fixed-area rule/RL 0.917, do-nothing 0.167. 1000 smoke rule 0.667, do-nothing 0.333, completion 60/60. Detail: ../scale_amendment/SCALE_RESULTS.md.

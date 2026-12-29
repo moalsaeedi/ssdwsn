@@ -9,7 +9,7 @@
    scored repeats, via the unmodified Track F runner with only the
    SimConfig factory patched to opt into v2.
 
-Writes results/action_space_v2.json and .csv. Local only.
+Writes results/action_space_v2.json and .csv.
 """
 import csv
 import json

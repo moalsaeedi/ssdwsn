@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from .protocol import ProtocolConfig
+
 LEGACY_REPORTING = "legacy_fixed_5s_phase_shift"
 CORRECTED_REPORTING = "corrected_variable_period"
 REPORTING_SEMANTICS = (LEGACY_REPORTING, CORRECTED_REPORTING)
@@ -82,6 +84,20 @@ class SimConfig:
     # v2 freshness: a mote's controller state is stale when the newest
     # delivered report from it was generated more than this long ago.
     stale_threshold_s: float = 10.0
+    # Protocol-fidelity layer (fastsim/protocol.py). Opt in explicitly
+    # with protocol_fidelity=True and record it in every result row.
+    # Default False preserves v1/v2 behaviour and metrics exactly: no
+    # extra RNG draws, no extra metrics keys, no changed energy or delay.
+    # When True, frame sizes/headers, IEEE 802.15.4 CSMA/CA with CCA,
+    # collisions and capture, ACK retries, 6LoWPAN fragmentation and
+    # header compression, RPL DIO/DIS/DAO control traffic with parent
+    # repair, OpenFlow packet-in/flow-mod bytes and latency, and
+    # duty-cycled radio-state energy (CC2420 datasheet currents) replace
+    # the abstract link/energy/controller models. It composes with
+    # action_space_version (aggregation, queues, freshness still apply);
+    # the v2 distance-loss curve is superseded by the physical model.
+    protocol_fidelity: bool = False
+    protocol: ProtocolConfig = field(default_factory=ProtocolConfig)
     extra: dict = field(default_factory=dict)
 
 

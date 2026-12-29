@@ -24,7 +24,7 @@ Candidates checked from primary model-card and licence sources:
 
 Code: `repairbench/llm_agent.py`, agent name `llm_local`, runner `run_llm_screening.py`.
 
-- Anomaly-triggered and call-budgeted, not called every control epoch. It abstains without a model call when no problem nodes are present, when the problem signature is unchanged, or when the call budget is exhausted. Screening budget was 2 calls per episode. This is an experimental variable and must be labelled in any paper table.
+- Anomaly-triggered and call-budgeted, not called every control epoch. It abstains without a model call when no problem nodes are present, when the problem signature is unchanged, or when the call budget is exhausted. Screening budget was 2 calls per episode. This is an experimental variable and must be labelled in any results table.
 - Prompt contains only problem nodes, capped at 8, ranked by invalid next hop, then bad evidence, then lowest battery, each with grounded candidate next hops. It does not see full network state.
 - Actions use the same typed API and the same `RepairEnvironment.apply` path as rule-based and RL agents, so guardrails and evidence check apply as environment factors. Screening ran with both guardrails and evidence check on. A guardrails-off or evidence-off LLM factorial was not run in this screening.
 - Parse or validation failure means abstention. The agent never guesses a write.
@@ -329,4 +329,3 @@ to past results.
 
 Tests: 42 pass, including relevance filtering, allow-list validation,
 duplicate and second-reroute rejection, and capped hotspot counts.
-No GitHub push.

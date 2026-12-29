@@ -14,7 +14,7 @@ are cheap, but a neural PPO entrant needs a training harness, reward
 scaling checks and a compute budget decision from Mohammed. Tabular
 Q-learning over macro-actions tests whether learned sequencing of repair
 operations beats fixed rules, which is the benchmark question, without
-pretending to be the paper's eventual RL entrant. A repair-specific PPO
+pretending to be a stronger eventual RL entrant. A repair-specific PPO
 remains a confirmatory-matrix item with its own budget.
 """
 import json

@@ -1,13 +1,16 @@
 """SDWSN-RepairBench minimum contract prototype (Track F, wave 1).
 
-Local only. Builds on the platform fast simulator in
+Builds on the platform fast simulator in
 ../../../platform-fast-simulator. No paid API calls are made anywhere in
 this package; the LLM agent is an interface stub.
 """
 import sys
 from pathlib import Path
 
-_PLATFORM = Path(__file__).resolve().parents[3] / "platform-fast-simulator"
+_PLATFORM = next((p for p in (Path(__file__).resolve().parents[1] / "platform",
+                              Path(__file__).resolve().parents[3] / "platform-fast-simulator")
+                  if (p / "fastsim").is_dir()),
+                 Path(__file__).resolve().parents[1] / "platform")
 if str(_PLATFORM) not in sys.path:
     sys.path.insert(0, str(_PLATFORM))
 
