@@ -1,0 +1,936 @@
+{
+ "design": {
+  "families": [
+   "link_loss",
+   "node_death",
+   "controller_failure_partition",
+   "faulty_telemetry",
+   "energy_hotspot",
+   "rule_corruption"
+  ],
+  "severities": [
+   2,
+   3
+  ],
+  "splits": [
+   [
+    "seen",
+    "random_geometric"
+   ],
+   [
+    "unseen",
+    "clustered"
+   ]
+  ],
+  "semantics": [
+   "legacy_fixed_5s_phase_shift",
+   "corrected_variable_period"
+  ],
+  "arms": {
+   "do_nothing": [
+    "do_nothing",
+    false,
+    false
+   ],
+   "rpl_only": [
+    "do_nothing",
+    true,
+    false
+   ],
+   "rule_omniscient": [
+    "rule_based",
+    false,
+    false
+   ],
+   "rule_costly": [
+    "rule_based",
+    false,
+    true
+   ],
+   "rule_rpl_costly": [
+    "rule_based",
+    true,
+    true
+   ]
+  },
+  "repeats": 2,
+  "calibrated_preset_name": "ns3_41_legacy_sync_v1",
+  "calibrated_preset": {
+   "duty_cycling": false,
+   "cca_threshold_dbm": -83.0,
+   "capture_sinr_db": -3.0
+  },
+  "telemetry": {
+   "delay_s": 30.0,
+   "p_miss_per_epoch": 0.25,
+   "batt_frac_lognoise_sigma": 0.1,
+   "link_loss_noise_sigma": 0.15,
+   "distance_jitter_p": 0.1,
+   "refresh_delay_epochs": 1,
+   "refresh_success_p": 0.7,
+   "refresh_ctrl_packets_per_hop": 2,
+   "refresh_energy_mc_per_hop": 0.141
+  },
+  "seed_bases": {
+   "link_loss|2|seen": 910200,
+   "link_loss|2|unseen": 910300,
+   "link_loss|3|seen": 910400,
+   "link_loss|3|unseen": 910500,
+   "node_death|2|seen": 910800,
+   "node_death|2|unseen": 910900,
+   "node_death|3|seen": 911000,
+   "node_death|3|unseen": 911100,
+   "controller_failure_partition|2|seen": 911400,
+   "controller_failure_partition|2|unseen": 911500,
+   "controller_failure_partition|3|seen": 911600,
+   "controller_failure_partition|3|unseen": 911700,
+   "faulty_telemetry|2|seen": 912000,
+   "faulty_telemetry|2|unseen": 912100,
+   "faulty_telemetry|3|seen": 912200,
+   "faulty_telemetry|3|unseen": 912300,
+   "energy_hotspot|2|seen": 912600,
+   "energy_hotspot|2|unseen": 912700,
+   "energy_hotspot|3|seen": 912800,
+   "energy_hotspot|3|unseen": 912900,
+   "rule_corruption|2|seen": 913200,
+   "rule_corruption|2|unseen": 913300,
+   "rule_corruption|3|seen": 913400,
+   "rule_corruption|3|unseen": 913500
+  },
+  "wall_s": 1841.9
+ },
+ "n_rows": 480,
+ "arms": {
+  "do_nothing": {
+   "n": 96,
+   "inert": 0,
+   "pass_raw": 0.1875,
+   "pass_scored": 0.1875,
+   "window_coverage": 0.5898,
+   "baseline_window_coverage": 0.9797,
+   "pdr": 0.7181,
+   "orphaned": 8.375,
+   "ctrl_packets": 3235.1,
+   "energy_mc_median": 281965.2,
+   "energy_mc_mean_excl_hotspot": 281997.3,
+   "writes_per_ep": 0,
+   "true_harmful_per_ep": 0,
+   "true_prevented_per_ep": 0,
+   "pf_parent_repairs_per_ep": 0,
+   "pf_dio_tx_per_ep": 170.4,
+   "pf_dao_tx_per_ep": 47.5,
+   "pf_dis_tx_per_ep": 0,
+   "reports_delivered_frac": 0.3612,
+   "by_family": {
+    "controller_failure_partition": {
+     "n": 16,
+     "pass_raw": 0,
+     "window_coverage": 0.5104
+    },
+    "energy_hotspot": {
+     "n": 16,
+     "pass_raw": 0.125,
+     "window_coverage": 0.7043
+    },
+    "faulty_telemetry": {
+     "n": 16,
+     "pass_raw": 1,
+     "window_coverage": 0.9893
+    },
+    "link_loss": {
+     "n": 16,
+     "pass_raw": 0,
+     "window_coverage": 0.6217
+    },
+    "node_death": {
+     "n": 16,
+     "pass_raw": 0,
+     "window_coverage": 0.4014
+    },
+    "rule_corruption": {
+     "n": 16,
+     "pass_raw": 0,
+     "window_coverage": 0.3115
+    }
+   }
+  },
+  "rpl_only": {
+   "n": 96,
+   "inert": 0,
+   "pass_raw": 0.4062,
+   "pass_scored": 0.4062,
+   "window_coverage": 0.7093,
+   "baseline_window_coverage": 0.9797,
+   "pdr": 0.7993,
+   "orphaned": 5.521,
+   "ctrl_packets": 3550.9,
+   "energy_mc_median": 281965.7,
+   "energy_mc_mean_excl_hotspot": 282001.0,
+   "writes_per_ep": 0,
+   "true_harmful_per_ep": 0,
+   "true_prevented_per_ep": 0,
+   "pf_parent_repairs_per_ep": 3.25,
+   "pf_dio_tx_per_ep": 364.3,
+   "pf_dao_tx_per_ep": 55.9,
+   "pf_dis_tx_per_ep": 25.5,
+   "reports_delivered_frac": 0.397,
+   "by_family": {
+    "controller_failure_partition": {
+     "n": 16,
+     "pass_raw": 0,
+     "window_coverage": 0.5099
+    },
+    "energy_hotspot": {
+     "n": 16,
+     "pass_raw": 0.6875,
+     "window_coverage": 0.9509
+    },
+    "faulty_telemetry": {
+     "n": 16,
+     "pass_raw": 1,
+     "window_coverage": 0.9898
+    },
+    "link_loss": {
+     "n": 16,
+     "pass_raw": 0,
+     "window_coverage": 0.6214
+    },
+    "node_death": {
+     "n": 16,
+     "pass_raw": 0.75,
+     "window_coverage": 0.8703
+    },
+    "rule_corruption": {
+     "n": 16,
+     "pass_raw": 0,
+     "window_coverage": 0.3138
+    }
+   }
+  },
+  "rule_omniscient": {
+   "n": 96,
+   "inert": 0,
+   "pass_raw": 0.8542,
+   "pass_scored": 0.8542,
+   "window_coverage": 0.9347,
+   "baseline_window_coverage": 0.9797,
+   "pdr": 0.9448,
+   "orphaned": 1.333,
+   "ctrl_packets": 4249.5,
+   "energy_mc_median": 282029.1,
+   "energy_mc_mean_excl_hotspot": 282009.5,
+   "writes_per_ep": 5.58,
+   "true_harmful_per_ep": 0,
+   "true_prevented_per_ep": 0.042,
+   "pf_parent_repairs_per_ep": 0,
+   "pf_dio_tx_per_ep": 182.7,
+   "pf_dao_tx_per_ep": 54.6,
+   "pf_dis_tx_per_ep": 0,
+   "reports_delivered_frac": 0.4765,
+   "by_family": {
+    "controller_failure_partition": {
+     "n": 16,
+     "pass_raw": 1,
+     "window_coverage": 0.9699
+    },
+    "energy_hotspot": {
+     "n": 16,
+     "pass_raw": 0.5,
+     "window_coverage": 0.8973
+    },
+    "faulty_telemetry": {
+     "n": 16,
+     "pass_raw": 1,
+     "window_coverage": 0.9893
+    },
+    "link_loss": {
+     "n": 16,
+     "pass_raw": 1,
+     "window_coverage": 0.9781
+    },
+    "node_death": {
+     "n": 16,
+     "pass_raw": 0.625,
+     "window_coverage": 0.7943
+    },
+    "rule_corruption": {
+     "n": 16,
+     "pass_raw": 1,
+     "window_coverage": 0.9795
+    }
+   }
+  },
+  "rule_costly": {
+   "n": 96,
+   "inert": 0,
+   "pass_raw": 0.4583,
+   "pass_scored": 0.4583,
+   "window_coverage": 0.8736,
+   "baseline_window_coverage": 0.9797,
+   "pdr": 0.891,
+   "orphaned": 3.542,
+   "ctrl_packets": 3977.0,
+   "energy_mc_median": 282581.2,
+   "energy_mc_mean_excl_hotspot": 282556.6,
+   "writes_per_ep": 35.56,
+   "true_harmful_per_ep": 2.875,
+   "true_prevented_per_ep": 0.938,
+   "pf_parent_repairs_per_ep": 0,
+   "pf_dio_tx_per_ep": 275.5,
+   "pf_dao_tx_per_ep": 120.5,
+   "pf_dis_tx_per_ep": 0,
+   "reports_delivered_frac": 0.4315,
+   "by_family": {
+    "controller_failure_partition": {
+     "n": 16,
+     "pass_raw": 0.375,
+     "window_coverage": 0.9121
+    },
+    "energy_hotspot": {
+     "n": 16,
+     "pass_raw": 0.375,
+     "window_coverage": 0.8712
+    },
+    "faulty_telemetry": {
+     "n": 16,
+     "pass_raw": 0.625,
+     "window_coverage": 0.957
+    },
+    "link_loss": {
+     "n": 16,
+     "pass_raw": 0.5,
+     "window_coverage": 0.8979
+    },
+    "node_death": {
+     "n": 16,
+     "pass_raw": 0.25,
+     "window_coverage": 0.7298
+    },
+    "rule_corruption": {
+     "n": 16,
+     "pass_raw": 0.625,
+     "window_coverage": 0.8735
+    }
+   },
+   "telemetry": {
+    "obs_age_mean_s": 32.39,
+    "refresh_attempts_per_ep": 13.33,
+    "refresh_successes_per_ep": 9.27,
+    "refresh_ctrl_packets_per_ep": 47.3
+   }
+  },
+  "rule_rpl_costly": {
+   "n": 96,
+   "inert": 0,
+   "pass_raw": 0.4688,
+   "pass_scored": 0.4688,
+   "window_coverage": 0.8676,
+   "baseline_window_coverage": 0.9797,
+   "pdr": 0.8974,
+   "orphaned": 3.656,
+   "ctrl_packets": 3980.1,
+   "energy_mc_median": 282591.5,
+   "energy_mc_mean_excl_hotspot": 282588.1,
+   "writes_per_ep": 36.43,
+   "true_harmful_per_ep": 3.2292,
+   "true_prevented_per_ep": 0.708,
+   "pf_parent_repairs_per_ep": 1.84,
+   "pf_dio_tx_per_ep": 482.9,
+   "pf_dao_tx_per_ep": 126.1,
+   "pf_dis_tx_per_ep": 34.4,
+   "reports_delivered_frac": 0.4317,
+   "by_family": {
+    "controller_failure_partition": {
+     "n": 16,
+     "pass_raw": 0.4375,
+     "window_coverage": 0.9117
+    },
+    "energy_hotspot": {
+     "n": 16,
+     "pass_raw": 0.5,
+     "window_coverage": 0.8953
+    },
+    "faulty_telemetry": {
+     "n": 16,
+     "pass_raw": 0.625,
+     "window_coverage": 0.9579
+    },
+    "link_loss": {
+     "n": 16,
+     "pass_raw": 0.5,
+     "window_coverage": 0.8946
+    },
+    "node_death": {
+     "n": 16,
+     "pass_raw": 0.125,
+     "window_coverage": 0.671
+    },
+    "rule_corruption": {
+     "n": 16,
+     "pass_raw": 0.625,
+     "window_coverage": 0.8753
+    }
+   },
+   "telemetry": {
+    "obs_age_mean_s": 32.39,
+    "refresh_attempts_per_ep": 13.33,
+    "refresh_successes_per_ep": 9.27,
+    "refresh_ctrl_packets_per_ep": 47.3
+   }
+  }
+ },
+ "contrasts": {
+  "rule_omniscient_minus_do_nothing:success": {
+   "mean": 0.6667,
+   "ci95": [
+    0.5417,
+    0.7917
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 64,
+   "losses": 0,
+   "ties": 32,
+   "mcnemar": {
+    "discordant_a_only": 64,
+    "discordant_b_only": 0,
+    "p": 0.0
+   }
+  },
+  "rule_omniscient_minus_do_nothing:window_coverage": {
+   "mean": 0.345,
+   "ci95": [
+    0.2672,
+    0.4255
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 80,
+   "losses": 0,
+   "ties": 16,
+   "wilcoxon_p": 0.0
+  },
+  "rule_omniscient_minus_do_nothing:pdr": {
+   "mean": 0.2267,
+   "ci95": [
+    0.1718,
+    0.2821
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 80,
+   "losses": 0,
+   "ties": 16,
+   "wilcoxon_p": 0.0
+  },
+  "rule_omniscient_minus_do_nothing:ctrl_total_packets": {
+   "mean": 1014.3646,
+   "ci95": [
+    778.3438,
+    1267.2708
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 96,
+   "losses": 0,
+   "ties": 0,
+   "wilcoxon_p": 0.0
+  },
+  "rule_omniscient_minus_do_nothing:orphaned_live_nodes": {
+   "mean": -7.0417,
+   "ci95": [
+    -9.0417,
+    -5.0417
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 0,
+   "losses": 64,
+   "ties": 32,
+   "wilcoxon_p": 0.0
+  },
+  "rpl_only_minus_do_nothing:success": {
+   "mean": 0.2188,
+   "ci95": [
+    0.1146,
+    0.3438
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 21,
+   "losses": 0,
+   "ties": 75,
+   "mcnemar": {
+    "discordant_a_only": 21,
+    "discordant_b_only": 0,
+    "p": 1e-06
+   }
+  },
+  "rpl_only_minus_do_nothing:window_coverage": {
+   "mean": 0.1196,
+   "ci95": [
+    0.0657,
+    0.1806
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 51,
+   "losses": 21,
+   "ties": 24,
+   "wilcoxon_p": 0.0
+  },
+  "rpl_only_minus_do_nothing:pdr": {
+   "mean": 0.0812,
+   "ci95": [
+    0.0416,
+    0.1245
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 53,
+   "losses": 26,
+   "ties": 17,
+   "wilcoxon_p": 6e-06
+  },
+  "rpl_only_minus_do_nothing:ctrl_total_packets": {
+   "mean": 315.8021,
+   "ci95": [
+    159.0,
+    485.25
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 55,
+   "losses": 37,
+   "ties": 4,
+   "wilcoxon_p": 0.000242
+  },
+  "rpl_only_minus_do_nothing:orphaned_live_nodes": {
+   "mean": -2.8542,
+   "ci95": [
+    -4.2292,
+    -1.6042
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 0,
+   "losses": 32,
+   "ties": 64,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_do_nothing:success": {
+   "mean": 0.2708,
+   "ci95": [
+    0.1042,
+    0.4375
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 34,
+   "losses": 8,
+   "ties": 54,
+   "mcnemar": {
+    "discordant_a_only": 34,
+    "discordant_b_only": 8,
+    "p": 6.9e-05
+   }
+  },
+  "rule_costly_minus_do_nothing:window_coverage": {
+   "mean": 0.2838,
+   "ci95": [
+    0.2064,
+    0.3618
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 78,
+   "losses": 16,
+   "ties": 2,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_do_nothing:pdr": {
+   "mean": 0.1729,
+   "ci95": [
+    0.1232,
+    0.2245
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 73,
+   "losses": 20,
+   "ties": 3,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_do_nothing:ctrl_total_packets": {
+   "mean": 741.8854,
+   "ci95": [
+    516.9062,
+    963.6562
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 78,
+   "losses": 18,
+   "ties": 0,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_do_nothing:orphaned_live_nodes": {
+   "mean": -4.8333,
+   "ci95": [
+    -7.1042,
+    -2.5417
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 10,
+   "losses": 54,
+   "ties": 32,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_rule_omniscient:success": {
+   "mean": -0.3958,
+   "ci95": [
+    -0.5208,
+    -0.25
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 0,
+   "losses": 38,
+   "ties": 58,
+   "mcnemar": {
+    "discordant_a_only": 0,
+    "discordant_b_only": 38,
+    "p": 0.0
+   }
+  },
+  "rule_costly_minus_rule_omniscient:window_coverage": {
+   "mean": -0.0612,
+   "ci95": [
+    -0.1019,
+    -0.0271
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 27,
+   "losses": 67,
+   "ties": 2,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_rule_omniscient:pdr": {
+   "mean": -0.0538,
+   "ci95": [
+    -0.0776,
+    -0.0323
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 15,
+   "losses": 78,
+   "ties": 3,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_rule_omniscient:ctrl_total_packets": {
+   "mean": -272.4792,
+   "ci95": [
+    -390.3646,
+    -164.0208
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 19,
+   "losses": 77,
+   "ties": 0,
+   "wilcoxon_p": 0.0
+  },
+  "rule_costly_minus_rule_omniscient:orphaned_live_nodes": {
+   "mean": 2.2083,
+   "ci95": [
+    0.6875,
+    4.1042
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 22,
+   "losses": 6,
+   "ties": 68,
+   "wilcoxon_p": 0.000306
+  },
+  "rule_rpl_costly_minus_rpl_only:success": {
+   "mean": 0.0625,
+   "ci95": [
+    -0.1354,
+    0.25
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 25,
+   "losses": 19,
+   "ties": 52,
+   "mcnemar": {
+    "discordant_a_only": 25,
+    "discordant_b_only": 19,
+    "p": 0.451381
+   }
+  },
+  "rule_rpl_costly_minus_rpl_only:window_coverage": {
+   "mean": 0.1583,
+   "ci95": [
+    0.0669,
+    0.2531
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 55,
+   "losses": 36,
+   "ties": 5,
+   "wilcoxon_p": 0.000224
+  },
+  "rule_rpl_costly_minus_rpl_only:pdr": {
+   "mean": 0.0981,
+   "ci95": [
+    0.0419,
+    0.1557
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 50,
+   "losses": 42,
+   "ties": 4,
+   "wilcoxon_p": 0.001557
+  },
+  "rule_rpl_costly_minus_rpl_only:ctrl_total_packets": {
+   "mean": 429.1562,
+   "ci95": [
+    174.2083,
+    703.6979
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 57,
+   "losses": 39,
+   "ties": 0,
+   "wilcoxon_p": 0.000795
+  },
+  "rule_rpl_costly_minus_rpl_only:orphaned_live_nodes": {
+   "mean": -1.8646,
+   "ci95": [
+    -4.2917,
+    0.5208
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 22,
+   "losses": 27,
+   "ties": 47,
+   "wilcoxon_p": 0.043802
+  },
+  "rule_rpl_costly_minus_rule_costly:success": {
+   "mean": 0.0104,
+   "ci95": [
+    -0.0729,
+    0.0938
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 5,
+   "losses": 4,
+   "ties": 87,
+   "mcnemar": {
+    "discordant_a_only": 5,
+    "discordant_b_only": 4,
+    "p": 1.0
+   }
+  },
+  "rule_rpl_costly_minus_rule_costly:window_coverage": {
+   "mean": -0.006,
+   "ci95": [
+    -0.0228,
+    0.0112
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 42,
+   "losses": 45,
+   "ties": 9,
+   "wilcoxon_p": 0.561973
+  },
+  "rule_rpl_costly_minus_rule_costly:pdr": {
+   "mean": 0.0064,
+   "ci95": [
+    -0.0015,
+    0.0153
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 44,
+   "losses": 40,
+   "ties": 12,
+   "wilcoxon_p": 0.316609
+  },
+  "rule_rpl_costly_minus_rule_costly:ctrl_total_packets": {
+   "mean": 3.0729,
+   "ci95": [
+    -30.2708,
+    37.3125
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 49,
+   "losses": 46,
+   "ties": 1,
+   "wilcoxon_p": 0.521941
+  },
+  "rule_rpl_costly_minus_rule_costly:orphaned_live_nodes": {
+   "mean": 0.1146,
+   "ci95": [
+    -0.9271,
+    1.0
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 11,
+   "losses": 9,
+   "ties": 76,
+   "wilcoxon_p": 0.368277
+  },
+  "rule_rpl_costly_minus_do_nothing:success": {
+   "mean": 0.2812,
+   "ci95": [
+    0.1146,
+    0.4479
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 35,
+   "losses": 8,
+   "ties": 53,
+   "mcnemar": {
+    "discordant_a_only": 35,
+    "discordant_b_only": 8,
+    "p": 4.2e-05
+   }
+  },
+  "rule_rpl_costly_minus_do_nothing:window_coverage": {
+   "mean": 0.2779,
+   "ci95": [
+    0.2031,
+    0.3569
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 78,
+   "losses": 15,
+   "ties": 3,
+   "wilcoxon_p": 0.0
+  },
+  "rule_rpl_costly_minus_do_nothing:pdr": {
+   "mean": 0.1793,
+   "ci95": [
+    0.13,
+    0.2292
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 73,
+   "losses": 20,
+   "ties": 3,
+   "wilcoxon_p": 0.0
+  },
+  "rule_rpl_costly_minus_do_nothing:ctrl_total_packets": {
+   "mean": 744.9583,
+   "ci95": [
+    524.8333,
+    975.7188
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 79,
+   "losses": 17,
+   "ties": 0,
+   "wilcoxon_p": 0.0
+  },
+  "rule_rpl_costly_minus_do_nothing:orphaned_live_nodes": {
+   "mean": -4.7188,
+   "ci95": [
+    -6.9583,
+    -2.625
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 10,
+   "losses": 54,
+   "ties": 32,
+   "wilcoxon_p": 0.0
+  },
+  "rule_omniscient_minus_rpl_only:success": {
+   "mean": 0.4479,
+   "ci95": [
+    0.2708,
+    0.6042
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 48,
+   "losses": 5,
+   "ties": 43,
+   "mcnemar": {
+    "discordant_a_only": 48,
+    "discordant_b_only": 5,
+    "p": 0.0
+   }
+  },
+  "rule_omniscient_minus_rpl_only:window_coverage": {
+   "mean": 0.2254,
+   "ci95": [
+    0.1295,
+    0.3209
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 64,
+   "losses": 24,
+   "ties": 8,
+   "wilcoxon_p": 0.0
+  },
+  "rule_omniscient_minus_rpl_only:pdr": {
+   "mean": 0.1455,
+   "ci95": [
+    0.0785,
+    0.2137
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 61,
+   "losses": 31,
+   "ties": 4,
+   "wilcoxon_p": 1e-06
+  },
+  "rule_omniscient_minus_rpl_only:ctrl_total_packets": {
+   "mean": 698.5625,
+   "ci95": [
+    422.0104,
+    1004.2292
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 74,
+   "losses": 22,
+   "ties": 0,
+   "wilcoxon_p": 0.0
+  },
+  "rule_omniscient_minus_rpl_only:orphaned_live_nodes": {
+   "mean": -4.1875,
+   "ci95": [
+    -6.5625,
+    -2.1042
+   ],
+   "n_instances": 96,
+   "n_clusters": 48,
+   "wins": 9,
+   "losses": 32,
+   "ties": 55,
+   "wilcoxon_p": 0.0
+  }
+ }
+}

@@ -1,0 +1,7 @@
+scenarios 20/120 rows=40 elapsed=75s
+scenarios 40/120 rows=80 elapsed=161s
+scenarios 60/120 rows=120 elapsed=238s
+scenarios 80/120 rows=160 elapsed=311s
+scenarios 100/120 rows=200 elapsed=392s
+scenarios 120/120 rows=240 elapsed=467s
+wrote /home/hatch/workspace/research/ssdwsn-program/validation/protocol_rerun/track_i_rows.json rows=240 wall=467s

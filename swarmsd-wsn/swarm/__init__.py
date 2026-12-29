@@ -1,4 +1,4 @@
-"""SwarmSD-WSN Track I prototype (local only).
+"""SwarmSD-WSN Track I prototype.
 
 Epoch simulator aligned with platform v2 mechanisms (aggregation
 suppression with freshness cost, distance link loss, congestion,

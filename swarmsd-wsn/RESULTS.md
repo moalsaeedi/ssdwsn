@@ -1,7 +1,7 @@
 # Track I SwarmSD-WSN screening results
 
-Run 28 December 2026, local only, no GitHub push. Screening gate, not
-manuscript claim: 800 episodes, 8 fault families (Track F six plus
+Run 28 December 2026. Screening gate, not
+confirmatory claim: 800 episodes, 8 fault families (Track F six plus
 stuck robot, localisation drift), severity 2, both reporting
 semantics labelled every row, seen random-geometric and unseen
 clustered, 5 repeats per condition, paired seeds, 90 static motes +
@@ -61,13 +61,13 @@ not bite because evidence holds plus refresh neutralise it, static
 relay placement guardrail interventions (242 prevented) partly
 reflect placement driving, not repair.
 
-## Verdict: conditional proceed to harder tier, not manuscript
+## Verdict: conditional proceed to harder tier, not confirmatory
 
 Kill criterion was co-control not beating decoupled at equal energy
 and controller budget. It ties on pass and beats on energy per task
 and pooled controller overhead, so standalone is not killed, but the
 win is efficiency, not reliability, and several families are inert.
-Next gate before any paper claim: severity 3 and compound faults
+Next gate before any confirmatory claim: severity 3 and compound faults
 (partition+stuck, drift+link loss), discriminating node-death and
 drift instances, propulsion sensitivity sweep, guardrails-off
 ablation, 10 repeats, 250-node full subset. If co-control still only
@@ -150,11 +150,11 @@ coverage/PDR tied, energy/task 73123 vs 76506 mC, ratio mean
 0.957, median 0.924, controller/delivered 1.400 vs 1.584,
 do-nothing 0.679. Efficiency-only at 250. Caveat: fixed 200x200
 field and 25 tasks, so 250 is density increase with redundancy
-ceiling, not fixed-density area scaling. Manuscript protocol
+ceiling, not fixed-density area scaling. The confirmatory protocol
 must use fixed-density scaling and task count scaling before any
 scale reliability claim.
 
-## Verdict: proceed to manuscript protocol, reliability plus efficiency
+## Verdict: proceed to confirmatory protocol, reliability plus efficiency
 
 Harder tier breaks screening tie at 100 nodes: co-control beats
 decoupled on pass (+0.086, no paired losses), coverage, energy
@@ -162,7 +162,7 @@ and pooled controller overhead at equal caps, across semantics,
 splits, propulsion range and guardrails-off. At 250 fixed-area it
 is efficiency-only. Do not fold into Track F; frame as
 reliability under compound coverage loss plus efficiency, with
-scale claim limited until fixed-density protocol. Manuscript
+scale claim limited until fixed-density protocol. Confirmatory
 protocol requirements: fixed-density 100/250/500, scaled tasks,
 PPO or stronger learned entrant beside tabular RL (RL budget
 refusals 486, controller overhead worst), LLM subset optional,
@@ -259,7 +259,7 @@ collisions 162. Guardrails remain load-bearing.
 Propulsion sweep 225 to 3600 mC/m, 2400 episodes: paired pass
 difference +0.225 to +0.238 at every value, energy ratio mean
 improving 0.889 to 0.663. H8 passes. Propulsion range remains an
-unanchored sensitivity span in the manuscript, no single-value energy
+unanchored sensitivity span, no single-value energy
 claim. Static relay budget refusals 99516 across propulsion tier,
 placement loop at high propulsion, count not comparable.
 
@@ -309,4 +309,4 @@ Kill criteria do not trigger: pass and efficiency both hold, motion
 beats static relay placement, estimated guardrails introduce no
 co-control harm on primary core and do not block useful moves,
 propulsion sweep does not reverse, fixed-density scale retains
-separation. No GitHub push until Mohammed approves branches.
+separation. 

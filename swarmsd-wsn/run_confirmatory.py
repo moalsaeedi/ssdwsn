@@ -8,7 +8,6 @@ not PPO; tabular fallback if validation fails), propulsion sweep,
 ablations, guardrails-off, true-graph diagnostic, oracle subset.
 Optional LLM subset not run (protocol reduction order, local latency).
 Checkpointed per tier in results/confirmatory_<tier>.json, resume-safe.
-Local only, no GitHub push.
 
 Usage: python3 run_confirmatory.py [tier ...] [--force]
 """

@@ -1,7 +1,6 @@
 # Track I SwarmSD-WSN prototype
 
-Local only, nothing pushed to GitHub. Wave 3, ground robots, approved
-by Mohammed after F/C/E confirmatory work.
+Wave 3, ground robots.
 
 Epoch simulator (10 s epochs, 600 s episodes) aligned with platform
 v2 mechanisms and Track F typed actions, extended with kinematic
@@ -35,7 +34,7 @@ checkpointed tiers core/guardoff/propulsion/scale250, fresh paired
 seeds, 10 repeats, compound faults, propulsion sweep, guardrails-off
 ablation, full 250 subset). Tests: `tests/test_swarm.py`, 13 tests.
 Results in `results/`, verdict in `RESULTS.md`: proceed to
-manuscript protocol, reliability plus efficiency at 100 nodes,
+confirmatory protocol, reliability plus efficiency at 100 nodes,
 efficiency-only at 250 fixed-area.
 Both reporting semantics labelled in every row,
 action_space_version=2.
@@ -49,3 +48,9 @@ ablations, oracle; optional LLM subset not run). Cross-check:
 from cross-simulator validation, ARGoS/Webots unavailable).
 Verdict in RESULTS.md: proceed standalone narrowed, H1 to H8 pass
 with stated downgrades.
+
+Protocol-fidelity sensitivity: frozen epoch snapshots replayed as
+packet traffic in the platform protocol layer, with scripts and
+summaries in `../validation/protocol_rerun/` and limits stated in
+`../validation/README.md`. The epoch model itself has no packets;
+absolute protocol-layer numbers are not deployment predictions.
