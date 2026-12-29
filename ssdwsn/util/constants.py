@@ -1,4 +1,98 @@
+import hashlib
+import os
 import os.path as path
+import random
+
+# ---------------------------------------------------------------------------
+# Run mode / seed (enhanced-original staging patch)
+#
+# SSDWSN_MODE: "enhanced" (default) applies the PPO/action/seeding fixes;
+#              "legacy" reproduces the original behaviour and must be
+#              labelled as legacy in any reported result.
+# SSDWSN_SEED: integer seed (default 5, matching Constants.RANDOM_SEED
+#              and ssdwsn/util/mode.py; legacy agent import seed was 33).
+#              Per-process / per-agent RNG streams are derived from it
+#              deterministically via derived_seed().
+# These helpers live here (no torch/matplotlib imports) so main.py, the
+# agents and utilts.py can all share them without import cycles.
+# ---------------------------------------------------------------------------
+MODE_ENV = "SSDWSN_MODE"
+SEED_ENV = "SSDWSN_SEED"
+DEFAULT_MODE = "enhanced"
+DEFAULT_SEED = 5
+VALID_MODES = ("enhanced", "legacy")
+
+
+def get_mode():
+    """Return the validated run mode from SSDWSN_MODE (default enhanced)."""
+    mode = os.environ.get(MODE_ENV, DEFAULT_MODE).strip().lower()
+    if mode not in VALID_MODES:
+        raise ValueError(
+            "%s must be one of %r, got %r" % (MODE_ENV, VALID_MODES, mode))
+    return mode
+
+
+def is_enhanced():
+    return get_mode() == "enhanced"
+
+
+def is_legacy():
+    return get_mode() == "legacy"
+
+
+def get_seed():
+    """Return the integer seed from SSDWSN_SEED (default DEFAULT_SEED)."""
+    raw = os.environ.get(SEED_ENV)
+    if raw is None or str(raw).strip() == "":
+        return DEFAULT_SEED
+    try:
+        return int(str(raw).strip())
+    except ValueError:
+        raise ValueError("%s must be an integer, got %r" % (SEED_ENV, raw))
+
+
+def derived_seed(seed, stream):
+    """Deterministic 32-bit sub-seed for a named RNG stream."""
+    digest = hashlib.sha256(
+        ("%s:%s" % (int(seed), stream)).encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big")
+
+
+def seed_all(seed=None, stream="main"):
+    """Seed python/numpy/torch RNGs for one named stream; return sub-seed.
+
+    Torch is imported lazily so lightweight processes (motes/sinks/main)
+    do not pay for it. Deterministic algorithms are requested with
+    warn_only=True so an op without a deterministic kernel warns instead
+    of crashing a long simulation.
+    """
+    if seed is None:
+        seed = get_seed()
+    sub = derived_seed(seed, stream)
+    random.seed(sub)
+    try:
+        import numpy as _np
+        _np.random.seed(sub)
+    except Exception:
+        pass
+    try:
+        import torch as _torch
+        _torch.manual_seed(sub)
+        if _torch.cuda.is_available():
+            _torch.cuda.manual_seed_all(sub)
+        try:
+            _torch.use_deterministic_algorithms(True, warn_only=True)
+        except Exception:
+            pass
+        try:
+            _torch.backends.cudnn.deterministic = True
+            _torch.backends.cudnn.benchmark = False
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return sub
+
 
 class Constants:
     
@@ -33,8 +127,14 @@ class Constants:
     W_RHS_OPTIONS = ['P.SRC', 'P.DST', 'P.NXH']
     
         
-    # CONSTANTS 
-    RANDOM_SEED = 5
+    # CONSTANTS
+    # Snapshot at import for labelling; get_mode()/get_seed() above are
+    # the live source of truth (env may be set after import by main.py).
+    SSDWSN_MODE = get_mode()
+    SSDWSN_SEED = get_seed()
+    # Default 5 as originally; SSDWSN_SEED overrides it so the
+    # configured seed actually seeds something.
+    RANDOM_SEED = get_seed()
     CNT_DATA_MAX = 10
     CNT_BEACON_MAX = 10
     CNT_REPORT_MAX = 2 * CNT_BEACON_MAX
