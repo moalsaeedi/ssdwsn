@@ -1,0 +1,9 @@
+{
+  "name": "emulator-topo25",
+  "sim_time": 600,
+  "warmup": 60,
+  "seeds": [1, 2, 3],
+  "controllers": ["ssdwsn-weighted", "link-quality"],
+  "topology": {"type": "file", "path": "../../outputs/topo/sim_topo25.json", "position_scale": 0.4},
+  "traffic": {"destination": "sink"}
+}

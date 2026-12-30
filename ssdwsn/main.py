@@ -17,7 +17,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-from asyncore import loop
 from random import randint
 from optparse import OptionParser
 from os import environ, kill, getpid, system
@@ -59,8 +58,6 @@ from ssdwsn.data.intf import IntfType
 from functools import wraps
 
 
-from asyncio.proactor_events import _ProactorBasePipeTransport
- 
 def silence_event_loop_closed(func):
     @wraps(func)
     def wrapper(self, *args, **kwargs):
@@ -71,7 +68,11 @@ def silence_event_loop_closed(func):
                 raise
     return wrapper
  
-_ProactorBasePipeTransport.__del__ = silence_event_loop_closed(_ProactorBasePipeTransport.__del__)
+try:  # Windows-only transport; silence 'Event loop is closed' noise on interpreter exit
+    from asyncio.proactor_events import _ProactorBasePipeTransport
+    _ProactorBasePipeTransport.__del__ = silence_event_loop_closed(_ProactorBasePipeTransport.__del__)
+except (ImportError, AttributeError):
+    pass
 
 #logging----------------------------
 logger = logging.getLogger(__name__)
@@ -376,7 +377,7 @@ async def begin(data):
         snds.append(node['port'])
     snds = set(snds)
     for nd in list(snds):
-        phy = check_output(f"iwpan dev | grep -B 1 wpan{nd} | sed -ne 's/wpan\([^ ]\)/\1/p'",
+        phy = check_output(f"iwpan dev | grep -B 1 wpan{nd} | sed -ne 's/wpan\\([^ ]\\)/\\1/p'",
             shell=True, text=True)
         phy = re.findall(r'[0-9]+', phy)
         try:

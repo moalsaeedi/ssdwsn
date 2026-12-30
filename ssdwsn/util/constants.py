@@ -167,6 +167,8 @@ class Constants:
     ST_PCOUNT_LEN = 4
     ST_BCOUNT_INDEX = ST_PCOUNT_INDEX+ST_PCOUNT_LEN
     ST_BCOUNT_LEN = ST_PCOUNT_LEN
+    # serialized length of the statistics block of an entry (TTL+IDLE+PCOUNT+BCOUNT = 13)
+    ST_LEN = ST_BCOUNT_INDEX+ST_BCOUNT_LEN
     
     # Actions Constants
     AC_TYPE_INDEX = 0

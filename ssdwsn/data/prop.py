@@ -24,6 +24,12 @@ from random import gauss
 
 LSPEED = 299792458.0  # speed of light in vacuum m/sec
 
+def _radioParam(node, key):
+    """read a radio parameter from either a dict of interface params or a node object with a wireless interface"""
+    if isinstance(node, dict):
+        return node[key]
+    return node.wintf.params[key]
+
 class PropModel(Enum):
     """Radio Propagation Models
 
@@ -257,12 +263,9 @@ class Friis(_Prop):
         self.params.update(PropModel.getParams(self.model))
         
     def rssi(self, rx, tx, d: int = 0):
-        if isinstance(tx, dict):
-            Gr = rx['antGain']
-        else:
-            Gr = rx.wintf.getAntGain()
-        Pt = tx['antGain']
-        Gt = tx['txPower']
+        Gr = _radioParam(rx, 'antGain')
+        Pt = _radioParam(tx, 'txPower')
+        Gt = _radioParam(tx, 'antGain')
         
         PLd = self.friisPathLoss(rx, d)
         self.params['rssi'] = (Pt + Gt + Gr) - PLd
@@ -285,7 +288,7 @@ class Friis(_Prop):
     
     def txPower(self, rx):
         """Range given the transmission power"""
-        rx_range = rx.wintf.getRange()
+        rx_range = rx.wintf.getAntRange()
         f = rx.wintf.getFreq() * 10 ** 9
         Gr = rx.wintf.getAntGain()
         cons =  LSPEED
@@ -310,12 +313,10 @@ class LogNormalShadowing(_Prop):
         
     def rssi(self, rx, tx, d: int = 0):
         if d == 0: d = 0.1
-        if isinstance(tx, dict):
-            Gr = rx['antGain']
-        else:
-            Gr = rx.wintf.getAntGain()
-        Pt = tx['txPower']
-        Gt = tx['antGain']
+        Gr = _radioParam(rx, 'antGain')
+        Pt = _radioParam(tx, 'txPower')
+        Gt = _radioParam(tx, 'antGain')
+        # 'variance' is used as the standard deviation (dB) of the shadowing term
         x = round(gauss(self.params['mu'], self.params['variance']), 2)
         d0 = 1 # close-in reference distance (m)
         PLd0 = self.pathLoss(rx, d0) # reference path loss (dB)
@@ -331,14 +332,14 @@ class LogNormalShadowing(_Prop):
         x = round(gauss(self.params['mu'], self.params['variance']), 2)
         d0 = 1 # close-in reference distance (m)
         PLd0 = self.pathLoss(rx, d0) # reference path loss (dB)
-        loss = PLd0 - x
-        self.params['range'] = math.pow(10, (-self.params['noise'] - loss + (Pr + (Gr * 2)) / (10 * self.params['ple']))) * d0
+        # solve Pt + 2G - PL(d0) - 10*n*log10(d/d0) - x = noise  for d
+        self.params['range'] = d0 * math.pow(10, (Pr + (Gr * 2) - PLd0 - x - self.params['noise']) / (10 * self.params['ple']))
         
         return self.params['range']
     
     def txPower(self, rx):
         """Range given the transmission power"""
-        rx_range = rx.wintf.getRange()
+        rx_range = rx.wintf.getAntRange()
         Gr = rx.wintf.getAntGain()
         x = round(gauss(self.params['mu'], self.params['variance']), 2)
         d0 = 1 # close-in reference distance (m)
@@ -357,17 +358,15 @@ class ITU(_Prop):
 
     def __init__(self):
         super().__init__(PropModel.itu)
-        self.params.update(PropModel.itu)
+        self.params.update(PropModel.getParams(self.model))
         
     def rssi(self, rx, tx, d: int = 0):
         if d == 0: d = 0.1
-        if isinstance(tx, dict):
-            Gr = rx['antGain']
-        else:
-            Gr = rx.wintf.getAntGain()
-        Pt = tx['txPower']
-        Gt = tx['antGain']
-        f = tx['freq'] * 10 ** 9
+        Gr = _radioParam(rx, 'antGain')
+        Pt = _radioParam(tx, 'txPower')
+        Gt = _radioParam(tx, 'antGain')
+        # ITU-R P.1238 uses the frequency in MHz
+        f = _radioParam(tx, 'freq') * 10 ** 3
         nf = self.params['nf']
         Pl = self.params['pl']
         Pf = self.params['pf']
@@ -383,7 +382,7 @@ class ITU(_Prop):
     
     def range(self, rx):
         """Range given the transmission power"""
-        f = rx.wintf.getFreq() * 10 ** 9
+        f = rx.wintf.getFreq() * 10 ** 3 # MHz
         Pr = int(rx.wintf.getTxPower())
         Gr = int(rx.wintf.getAntGain())
         nf = self.params['nf']
@@ -396,8 +395,8 @@ class ITU(_Prop):
     
     def txPower(self, rx):
         """Transmission power given the range"""
-        rx_range = rx.wintf.getRange()
-        f = rx.wintf.getFreq() * 10 ** 9
+        rx_range = rx.wintf.getAntRange()
+        f = rx.wintf.getFreq() * 10 ** 3 # MHz
         Gr = rx.wintf.getAntGain()
         Pf = self.params['pf']
         nf = self.params['nf']
@@ -422,12 +421,9 @@ class TowRayGround(_Prop):
         self.params.update(PropModel.getParams(self.model))
     
     def _friis(self, rx, tx, d: int = 0):
-        if isinstance(tx, dict):
-            Gr = rx['antGain']
-        else:
-            Gr = rx.wintf.getAntGain()
-        Pt = tx['txPower']
-        Gt = tx['antGain']
+        Gr = _radioParam(rx, 'antGain')
+        Pt = _radioParam(tx, 'txPower')
+        Gt = _radioParam(tx, 'antGain')
 
         PLd = self.friisPathLoss(rx, d)
         self.params['rssi'] = (Pt + Gt + Gr) - PLd
@@ -435,21 +431,22 @@ class TowRayGround(_Prop):
         return self.params['rssi']
        
     def rssi(self, rx, tx, d: int = 0):
-        Gr = int(rx.wintf.getAntGain())
-        Hr = int(rx.wintf.getAntHeight())
-        Pt = int(tx['txPower'])
-        Gt = int(tx['antGain'])
-        Ht = int(tx['antHeigth'])
+        Gr = _radioParam(rx, 'antGain')
+        Hr = float(_radioParam(rx, 'antHeight'))
+        Pt = _radioParam(tx, 'txPower')
+        Gt = _radioParam(tx, 'antGain')
+        Ht = float(_radioParam(tx, 'antHeight'))
         cons =  LSPEED
-        f = rx.wintf.getFreq() * 10 ** 9
+        f = _radioParam(rx, 'freq') * 10 ** 9
 
         if d == 0: d = 0.1
         dCross = (4 * math.pi * Ht * Hr) / ((cons / f))
         if d < dCross:
             self.params['rssi'] = self._friis(rx, tx, d)
         else:
-            PLd = int((Pt * Gt * Gr * Ht ** 2 * Hr ** 2) / (d ** 4))
-            self.params['rssi'] = (Pt + Gt + Gr) - PLd
+            # Pr = Pt*Gt*Gr*(Ht*Hr)^2/(d^4*L)  ->  PL(dB) = 40log10(d) - 20log10(Ht*Hr) + 10log10(L)
+            PLd = 40 * math.log10(d) - 20 * math.log10(Ht * Hr) + 10 * math.log10(self.params['l'])
+            self.params['rssi'] = (Pt + Gt + Gr) - int(PLd)
             
         return self.params['rssi']
     
@@ -468,7 +465,7 @@ class TowRayGround(_Prop):
     
     def txPower(self, rx):
         """Transmission power given the range"""
-        rx_range = rx.wintf.getRange()
+        rx_range = rx.wintf.getAntRange()
         Gr = rx.wintf.getAntGain()
         Hr = rx.wintf.getAntHeight()
         Pr = rx.wintf.getTxPower()

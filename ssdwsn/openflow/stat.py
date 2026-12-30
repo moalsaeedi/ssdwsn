@@ -46,10 +46,12 @@ class Stat(object):
                 PCOUNT: number of packets matched by a flow entry
                 BCOUNT: number of bytes in packets matched by a flow entry
         """
-        self.stats = bytearray(ct.ST_SIZE)
+        self.stats = bytearray(ct.ST_LEN)
         if stats:
             size = len(stats)
-            if size == 12:
+            if size == ct.ST_LEN:
+                self.stats[:] = stats[:ct.ST_LEN]
+            elif size == 12:
                 self.stats[ct.ST_TTL_INDEX:ct.ST_TTL_INDEX+ct.ST_TTL_LEN] = stats[ct.ST_TTL_INDEX:ct.ST_TTL_INDEX+ct.ST_TTL_LEN]
                 self.stats[ct.ST_IDLE_INDEX] = stats[ct.ST_IDLE_INDEX]    
                 self.stats[ct.ST_PCOUNT_INDEX:ct.ST_PCOUNT_INDEX+ct.ST_PCOUNT_LEN] = stats[ct.ST_PCOUNT_INDEX:ct.ST_PCOUNT_INDEX+ct.ST_PCOUNT_LEN]

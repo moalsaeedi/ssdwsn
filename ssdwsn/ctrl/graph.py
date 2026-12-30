@@ -414,14 +414,14 @@ class Graph:
         """
         modified = False
         now = round(time.time(), 4)
-        if (now - self.lastCheck) * 1000 > ct.REP_IDLE:
+        if (now - self.lastCheck) * 1000 > ct.RP_IDLE:
             self.lastCheck = now
             toRmvList = []
             for node in self.graph.nodes(data=True):
                 id = node[0]
                 data = node[1]
                 if data["datatype"] != SensorType.sink.name:
-                    if data["net"] < ct.THRES and data["lastupdate"] is not None and not self.isAlive(ct.REP_IDLE, data["lastupdate"], now):
+                    if data["net"] < ct.THRES and data["lastupdate"] is not None and not self.isAlive(ct.RP_IDLE, data["lastupdate"], now):
                         toRmvList.append(id)
                         modified = True
             for node in toRmvList:
