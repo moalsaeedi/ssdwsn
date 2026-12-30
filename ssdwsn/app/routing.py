@@ -1,4 +1,5 @@
 import asyncio
+import heapq
 from collections import defaultdict, deque
 from networkx.algorithms.connectivity import edge_augmentation
 from networkx.classes import graph
@@ -29,40 +30,49 @@ class Routing:
         return self.results
                 
 class Dijkstra(Routing):
+    """Shortest path routing on the controller's view.
+
+    Edge attribute ``weight`` (see Graph.addEdge) is a *link goodness* score where a
+    HIGHER value is a BETTER link (roughly in [0, 1]). Dijkstra minimises a cost, so
+    every edge is converted to ``cost = 2 - clamp(weight, 0, 1)`` which lies in [1, 2]:
+    the hop count stays the dominant term and link goodness breaks ties between paths
+    of similar length (minimising the raw weight would select the *worst* links).
+    """
 
     def __init__(self, graph: nx.MultiDiGraph, ctrlGraphLastModif: int = None):
         super().__init__(graph, ctrlGraphLastModif)
-        
+
+    @staticmethod
+    def edgeCost(weight):
+        try:
+            w = float(weight)
+        except (TypeError, ValueError):
+            w = 0.0
+        if w != w:  # NaN
+            w = 0.0
+        return 2.0 - min(max(w, 0.0), 1.0)
+
     def dijkstra(self):
         visited = {self.initial: 0}
         path = {}
-
-        nodes = set(self.graph.nodes(data=False))
-        
-        while nodes:
-            min_node = None
-            for node in nodes:
-                if node in visited:
-                    if min_node is None:
-                        min_node = node
-                    elif visited[node] < visited[min_node]:
-                        min_node = node
-            if min_node is None:
-                break
-            
-            nodes.remove(min_node)
-            current_weight = visited[min_node]
-            for edge in self.graph.edges([min_node]):  
+        heap = [(0, self.initial)]
+        done = set()
+        while heap:
+            current_weight, min_node = heapq.heappop(heap)
+            if min_node in done:
+                continue
+            done.add(min_node)
+            for edge in self.graph.edges([min_node]):
                 key = edge[0]+'-'+edge[1]
-                weight = self.graph.get_edge_data(edge[0], edge[1])[key]['weight']
-                try:
-                    weight = current_weight + weight
-                except:
+                data = self.graph.get_edge_data(edge[0], edge[1])
+                if not data:
                     continue
+                attrs = data.get(key) or next(iter(data.values()))
+                weight = current_weight + self.edgeCost(attrs.get('weight'))
                 if edge[1] not in visited or weight < visited[edge[1]]:
                     visited[edge[1]] = weight
                     path[edge[1]] = min_node
-
+                    heapq.heappush(heap, (weight, edge[1]))
         return visited, path
 
     def shortest_path(self, origin, destination):
@@ -78,35 +88,36 @@ class Dijkstra(Routing):
         full_path.append(destination)
 
         return visited[destination], list(full_path)
-    
+
+    @staticmethod
+    def nodeIdToAddr(nodeId:str):
+        """node ids are '<net>.<addr_high>.<addr_low>'"""
+        return Addr(nodeId.split('.', 1)[1])
+
     def getRoute(self, src, dst):
+        """Return (cost, route) where route is the list of Addr from dst back to src
+        (i.e. the reversed path, as expected by the controller's rule setup)."""
         cost = 0
         p = []
-        srcNode = None
-        dstNode = None
-        if src != dst:
-            try:
-                srcNode = self.getNode(src)
-                dstNode = self.getNode(dst)
-            except Exception as ex:
-                print(ex)
-            
-            if not(srcNode is None and dstNode is None):
-                try:
-                    if self.lastSource != src or self.lastModification != self.ctrlGraphLastModif:
-                        self.results.clear()
-                        self.setSource(src)
-                        self.lastSource = src
-                        self.lastModification = self.ctrlGraphLastModif
-                    else: p = self.results.get(src+'-'+dst)
-                    
-                    if not p:
-                        cost, path = self.shortest_path(src, dst)
-                        p = [Addr(p[2:]) for p in path]
-                        self.results[src+'-'+dst] = p.reverse()
-                except Exception as e:
-                    print(e)
-        return cost, p
+        if src == dst or src not in self.graph or dst not in self.graph:
+            return cost, p
+        try:
+            if self.lastSource != src or self.lastModification != self.ctrlGraphLastModif:
+                self.results.clear()
+                self.setSource(src)
+                self.lastSource = src
+                self.lastModification = self.ctrlGraphLastModif
+            cached = self.results.get(src+'-'+dst)
+            if cached:
+                return cached
+            cost, path = self.shortest_path(src, dst)
+            p = [self.nodeIdToAddr(n) for n in path]
+            p.reverse()
+            self.results[src+'-'+dst] = (cost, p)
+        except KeyError:
+            # destination is not reachable in the current view
+            return 0, []
+        return cost, list(p)
     
 ##test
 if __name__ == '__main__':
@@ -132,7 +143,7 @@ if __name__ == '__main__':
     # cost, p = dj.getRoute('A', 'G')
     allroutes = nx.all_simple_paths(graph, source='A', target='G')
     print(list(allroutes))
-    print(nx.to_numpy_matrix(graph))
+    print(nx.to_numpy_array(graph))
     # print(p) # output: (25, ['A', 'B', 'D']) 
     # print(graph.edges.data(data=True, keys=True, nbunch='A'))
     # # print(list(graph.edges(['A'])))

@@ -57,14 +57,14 @@ class Entry(object):
             for _ in range(nWindows):
                 self.windows.append(Window(entry[i:i+ct.W_SIZE]))
                 i += ct.W_SIZE
-            while i < (len(entry) - ct.ST_SIZE - 1):                
+            while i < (len(entry) - ct.ST_LEN):                
                 # FlowEntry is [no. of windows]+[windows[]]+[size+Action+size+Action+..]+[stats[]]
                 size = entry[i]
                 i += 1
                 self.actions.append(AbstractAction.build(entry[i:i+size]))    
                 i += size
             if i < len(entry): 
-                self.stats = Stat(entry[i:-1])
+                self.stats = Stat(entry[i:])
             else: self.stats = Stat()
             
         elif windows and actions:
@@ -93,16 +93,30 @@ class Entry(object):
     @staticmethod
     def getEntryWCKey(entry):
         """translate an entry matching windows to wildcard index"""
+        # Every field is terminated by ';' so that e.g. 'dst:5;' cannot match 'dst:50;'.
+        # Use Entry.getPacketWCKey() to build the matching key of a packet.
         src, dst, typ = '.*', '.*', '.*'
         for window in entry.getWindows():                 
             if window.getLhs() == ct.SRC_INDEX:
-                src = 'src:'+str(window.getRhs())
+                src = 'src:'+str(window.getRhs())+';'
             if window.getLhs() == ct.DST_INDEX:
-                dst = 'dst:'+str(window.getRhs())
+                dst = 'dst:'+str(window.getRhs())+';'
             if window.getLhs() == ct.TYP_INDEX:
-                typ = 'typ:'+str(window.getRhs())
+                typ = 'typ:'+str(window.getRhs())+';'
         key = [src, dst, typ]
         return ''.join(str(x) for x, _ in groupby(key))
+
+    @staticmethod
+    def getPacketWCKey(src:int=None, dst:int=None, typ:int=None):
+        """build the lookup key of a packet (matched against the wildcard keys of getEntryWCKey)"""
+        key = ''
+        if src is not None:
+            key += 'src:'+str(src)+';'
+        if dst is not None:
+            key += 'dst:'+str(dst)+';'
+        if typ is not None:
+            key += 'typ:'+str(typ)+';'
+        return key
 
     def toByteArray(self):
         target = bytearray()

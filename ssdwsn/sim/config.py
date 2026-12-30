@@ -1,0 +1,302 @@
+"""Scenario configuration for the discrete-event simulator.
+
+A scenario is a nested dictionary (or JSON file) whose sections map onto the
+dataclasses below.  Unknown keys raise an error so that typos in experiment
+files are caught instead of being silently ignored.
+
+Example (JSON)::
+
+    {
+      "name": "grid-100",
+      "sim_time": 900, "warmup": 120, "seeds": [1, 2, 3, 4, 5],
+      "topology": {"type": "grid", "nodes": 100, "spacing": 30},
+      "traffic":  {"model": "periodic", "interval": 5.0, "payload_bytes": 20},
+      "radio":    {"propagation": "log_normal_shadowing", "shadowing_std_db": 4},
+      "controllers": ["shortest-path", "link-quality", "energy-aware"]
+    }
+
+Units: time in seconds unless the name says otherwise, power in dBm, current
+in mA, energy in J, distances in metres.
+"""
+
+import copy
+import dataclasses
+import json
+import os
+from dataclasses import dataclass, field
+from typing import List, Optional
+
+
+@dataclass
+class TopologyConfig:
+    #: grid | random | file
+    type: str = "grid"
+    #: number of nodes including the sink(s) (grid/random)
+    nodes: int = 49
+    #: number of sinks (grid/random): placed at the centre / corners
+    sinks: int = 1
+    #: grid spacing (m)
+    spacing: float = 30.0
+    #: deployment area for random topologies (m)
+    width: float = 200.0
+    height: float = 200.0
+    #: where the sink goes in generated topologies: center | corner
+    sink_position: str = "center"
+    #: path to an SSDWSN topology JSON (outputs/topo/*.json) when type == file
+    path: Optional[str] = None
+    #: for type == file: scale factor applied to the stored positions
+    position_scale: float = 1.0
+    #: for random topologies: re-draw until every node can reach a sink
+    require_connected: bool = True
+
+
+@dataclass
+class RadioConfig:
+    """IEEE 802.15.4 2.4 GHz O-QPSK PHY (CC2420-like)."""
+    #: friis | log_distance | log_normal_shadowing | two_ray_ground | itu_indoor
+    propagation: str = "log_normal_shadowing"
+    frequency_ghz: float = 2.405
+    tx_power_dbm: float = 0.0
+    antenna_gain_dbi: float = 0.0
+    antenna_height_m: float = 1.0
+    path_loss_exponent: float = 3.0
+    reference_distance_m: float = 1.0
+    #: static (per link, constant during a run) log-normal shadowing std-dev (dB)
+    shadowing_std_db: float = 4.0
+    #: per-frame (fast) fading std-dev in dB; 0 disables it
+    fading_std_db: float = 0.0
+    #: symmetric links (same shadowing in both directions)
+    symmetric_shadowing: bool = True
+    noise_floor_dbm: float = -100.0
+    rx_sensitivity_dbm: float = -95.0
+    cca_threshold_dbm: float = -77.0
+    #: ITU indoor model floor penetration loss and number of floors
+    itu_floor_loss_db: float = 0.0
+    itu_floors: int = 0
+    bitrate_bps: float = 250000.0
+    #: SHR+PHR (preamble 4 + SFD 1 + length 1)
+    phy_header_bytes: int = 6
+    #: 802.15.4 MAC header + FCS added to every SDN-WISE packet
+    mac_overhead_bytes: int = 11
+    ack_bytes: int = 5
+    #: co-channel rejection (dB): a frame is lost when its power is less than this
+    #: much above the strongest overlapping interference (CC2420 datasheet: 3 dB).
+    #: The DSSS BER curve alone treats interference like white noise and would
+    #: decode equal-power collisions most of the time. None disables the check.
+    co_channel_rejection_db: Optional[float] = 3.0
+    #: capture effect: a stronger frame arriving while locked on a weaker one
+    #: is NOT captured (conservative, as in most WSN simulators)
+    capture: bool = False
+
+
+@dataclass
+class MacConfig:
+    """Unslotted CSMA/CA (IEEE 802.15.4-2006 defaults)."""
+    min_be: int = 3
+    max_be: int = 5
+    max_csma_backoffs: int = 4
+    max_frame_retries: int = 3
+    unit_backoff_s: float = 320e-6
+    cca_duration_s: float = 128e-6
+    turnaround_s: float = 192e-6
+    ack_wait_s: float = 864e-6
+    use_acks: bool = True
+    queue_size: int = 100
+
+
+@dataclass
+class EnergyConfig:
+    """Current draw of a MICAz (ATmega128L + CC2420)."""
+    voltage: float = 3.0
+    #: initial energy of a battery powered node (J); sinks are mains powered
+    initial_energy_j: float = 100.0
+    #: per-node override is possible through the topology file ("batt" in mC)
+    use_topology_energy: bool = False
+    tx_current_ma: float = 17.4
+    rx_current_ma: float = 19.7
+    idle_current_ma: float = 0.426
+    sleep_current_ma: float = 0.02
+    mcu_current_ma: float = 8.0
+    #: fraction of time the radio listens when it is neither sending nor
+    #: receiving a frame. 1.0 = always-on radio (as in the SSDWSN emulator);
+    #: lower values model an idealised synchronous radio duty-cycling layer.
+    listen_duty_cycle: float = 1.0
+    #: include the MCU active current in the consumed energy
+    count_mcu: bool = True
+
+
+@dataclass
+class ProtocolConfig:
+    """SDN-WISE style data plane parameters."""
+    net_id: int = 1
+    beacon_interval: float = 5.0
+    report_interval: float = 5.0
+    #: +/- uniform jitter fraction applied to periodic beacons/reports/data
+    jitter: float = 0.1
+    #: neighbour entries expire if no beacon was heard for this many beacon intervals
+    neighbor_timeout_beacons: float = 3.5
+    #: neighbours below this RSSI (dBm) are not used as parents / reported
+    rssi_threshold_dbm: float = -90.0
+    #: EWMA factor for link RSSI estimates
+    rssi_ewma_alpha: float = 0.3
+    flow_table_size: int = 50
+    #: what to do when the flow table is full: none (reject, SDN-WISE) | lru
+    flow_table_eviction: str = "none"
+    #: idle timeout of controller-installed rules (s); 0 = permanent
+    rule_idle_timeout: float = 30.0
+    ttl: int = 100
+    #: packets waiting for a controller answer after a table miss
+    pending_buffer_size: int = 10
+    pending_timeout: float = 5.0
+    #: a node re-asks the controller for the same flow only after this delay
+    request_holdoff: float = 1.0
+    #: on a table miss for a packet whose destination is the node's sink,
+    #: forward it on the beacon tree instead of asking the controller
+    #: (emulates the default "to-sink" rule of the SSDWSN emulator)
+    default_route_to_sink: bool = False
+    #: report aggregation: aggregator nodes merge reports for up to this time
+    aggregation_timeout: float = 1.0
+    #: out-of-band sink <-> controller link latency (s)
+    controller_link_delay: float = 0.005
+    #: controller processing time per request (s)
+    controller_processing_delay: float = 0.001
+
+
+@dataclass
+class TrafficConfig:
+    #: periodic | poisson | burst | none
+    model: str = "periodic"
+    #: mean inter-packet time per source node (s)
+    interval: float = 5.0
+    payload_bytes: int = 20
+    #: sink | random | target   (target uses the "target" field of topology files)
+    destination: str = "sink"
+    #: fraction of non-sink nodes that generate traffic
+    source_fraction: float = 1.0
+    #: data generation starts at this time (s); defaults to the warmup period
+    start: Optional[float] = None
+    #: burst model: packets per burst
+    burst_size: int = 5
+
+
+@dataclass
+class SimConfig:
+    name: str = "scenario"
+    sim_time: float = 600.0
+    #: statistics only include packets generated after the warm-up
+    warmup: float = 60.0
+    seed: int = 1
+    #: seeds used by the experiment runner (overrides ``seed``)
+    seeds: List[int] = field(default_factory=lambda: [1])
+    #: controllers compared by the experiment runner
+    controllers: List[str] = field(default_factory=lambda: ["shortest-path"])
+    #: keyword arguments for each controller {"name": {...}}
+    controller_params: dict = field(default_factory=dict)
+    #: interval (s) of the time-series samples written by the metrics module
+    sample_interval: float = 10.0
+    #: stop when this fraction of battery nodes is dead (1.0 = never)
+    stop_dead_fraction: float = 1.0
+    topology: TopologyConfig = field(default_factory=TopologyConfig)
+    radio: RadioConfig = field(default_factory=RadioConfig)
+    mac: MacConfig = field(default_factory=MacConfig)
+    energy: EnergyConfig = field(default_factory=EnergyConfig)
+    protocol: ProtocolConfig = field(default_factory=ProtocolConfig)
+    traffic: TrafficConfig = field(default_factory=TrafficConfig)
+
+    # ------------------------------------------------------------------
+    @classmethod
+    def from_dict(cls, data):
+        return _build(cls, data or {}, "config")
+
+    @classmethod
+    def from_json(cls, path):
+        """Load a scenario file. A relative ``topology.path`` is resolved against
+        the scenario file's directory (falling back to the working directory)."""
+        with open(path) as f:
+            cfg = cls.from_dict(json.load(f))
+        tp = cfg.topology.path
+        if tp and not os.path.isabs(tp):
+            cand = os.path.join(os.path.dirname(os.path.abspath(path)), tp)
+            if os.path.exists(cand):
+                cfg.topology.path = cand
+        return cfg
+
+    def to_dict(self):
+        return dataclasses.asdict(self)
+
+    def copy(self, **overrides):
+        """Deep copy with dotted overrides, e.g. ``copy(**{"traffic.interval": 2})``."""
+        new = copy.deepcopy(self)
+        for key, value in overrides.items():
+            set_path(new, key, value)
+        new.validate()
+        return new
+
+    def validate(self):
+        errors = []
+        if self.sim_time <= 0:
+            errors.append("sim_time must be > 0")
+        if not 0 <= self.warmup < self.sim_time:
+            errors.append("warmup must be in [0, sim_time)")
+        if self.topology.type not in ("grid", "random", "file"):
+            errors.append("topology.type must be grid, random or file")
+        if self.topology.type == "file" and not self.topology.path:
+            errors.append("topology.path is required when topology.type == 'file'")
+        if self.topology.type != "file" and self.topology.nodes < 2:
+            errors.append("topology.nodes must be >= 2")
+        if self.traffic.model not in ("periodic", "poisson", "burst", "none"):
+            errors.append("traffic.model must be periodic, poisson, burst or none")
+        if self.traffic.destination not in ("sink", "random", "target"):
+            errors.append("traffic.destination must be sink, random or target")
+        if not 0 < self.energy.listen_duty_cycle <= 1:
+            errors.append("energy.listen_duty_cycle must be in (0, 1]")
+        if self.traffic.interval <= 0:
+            errors.append("traffic.interval must be > 0")
+        if not 0 <= self.traffic.payload_bytes <= 100:
+            errors.append("traffic.payload_bytes must be in [0, 100] (SDN-WISE payload limit)")
+        if errors:
+            raise ValueError("invalid configuration: " + "; ".join(errors))
+        return self
+
+
+def set_path(obj, dotted, value):
+    parts = dotted.split(".")
+    for p in parts[:-1]:
+        obj = getattr(obj, p)
+    if not hasattr(obj, parts[-1]):
+        raise KeyError("unknown configuration key %r" % dotted)
+    setattr(obj, parts[-1], value)
+
+
+def _build(cls, data, where):
+    if isinstance(data, cls):
+        return data
+    if not isinstance(data, dict):
+        raise TypeError("%s must be an object, got %r" % (where, type(data).__name__))
+    fields = {f.name: f for f in dataclasses.fields(cls)}
+    unknown = set(data) - set(fields)
+    if unknown:
+        raise KeyError("unknown key(s) in %s: %s" % (where, ", ".join(sorted(unknown))))
+    kwargs = {}
+    for name, value in data.items():
+        f = fields[name]
+        sub = _nested_type(f)
+        kwargs[name] = _build(sub, value, where + "." + name) if sub else value
+    obj = cls(**kwargs)
+    if cls is SimConfig:
+        obj.validate()
+    return obj
+
+
+_NESTED = {
+    "topology": TopologyConfig,
+    "radio": RadioConfig,
+    "mac": MacConfig,
+    "energy": EnergyConfig,
+    "protocol": ProtocolConfig,
+    "traffic": TrafficConfig,
+}
+
+
+def _nested_type(f):
+    return _NESTED.get(f.name) if f.type in _NESTED.values() or f.name in _NESTED else None

@@ -18,7 +18,6 @@
 """
 
 from argparse import Namespace
-from distutils.log import info
 from fcntl import DN_DELETE
 from multiprocessing import Process, parent_process, set_start_method
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -261,7 +260,7 @@ class Node:
                     if tmpDst.isBroadcast() or tmpNxtHop.isBroadcast():
                         for key, val in self.neighborTable.items():
                             packet.setPrh(self.myAddress)
-                            lip6 = check_output(f"ip addr show dev 6lowpan-{str(key)} | grep -B 1 inet6 | sed -ne 's/inet6\([^ ]*\)/\1/p'", shell=True, text=True).strip().split(" ")
+                            lip6 = check_output(f"ip addr show dev 6lowpan-{str(key)} | grep -B 1 inet6 | sed -ne 's/inet6\\([^ ]*\\)/\\1/p'", shell=True, text=True).strip().split(" ")
                             ((*_, sockaddr),) = socket.getaddrinfo(
                                 # self.getIP6FromSeq(self.neighborTable[key].getPort()).split('/')[0]+'%'+str(socket.if_nametoindex('6lowpan-'+str(key))),
                                 # 'ff02::1%'+str(socket.if_nametoindex('6lowpan-'+str(key))),
@@ -296,7 +295,7 @@ class Node:
                             logger.info(f'{self.id}-----> Sends Packet type ({packet.getTypeName()}) | {packet.getSrc()} --> {packet.getDst()} - Next Hop({packet.getNxh()})')
                     elif tmpId in self.neighborTable:
                         packet.setPrh(self.myAddress)
-                        lip6 = check_output(f"ip addr show dev 6lowpan-{str(tmpId)} | grep -B 1 inet6 | sed -ne 's/inet6\([^ ]*\)/\1/p'", shell=True, text=True).strip().split(" ")
+                        lip6 = check_output(f"ip addr show dev 6lowpan-{str(tmpId)} | grep -B 1 inet6 | sed -ne 's/inet6\\([^ ]*\\)/\\1/p'", shell=True, text=True).strip().split(" ")
                         ((*_, sockaddr),) = socket.getaddrinfo(
                             # self.getIP6FromSeq(self.neighborTable[tmpId].getPort()).split('/')[0]+'%'+str(socket.if_nametoindex('6lowpan-'+str(tmpId))),
                             # 'ff02::1%'+str(socket.if_nametoindex('6lowpan-'+str(tmpId))),
@@ -741,7 +740,7 @@ class Node:
                 if await self.matchWindow(window, packet):
                     result.append(True)
             return len(result) == len(windows)
-        else: False
+        return False
         
     async def matchWindow(self, window, packet):
         """match every window in an entry to a packet header
@@ -821,7 +820,7 @@ class Node:
     async def hasLinkToSink(self):
         """Check wether the node has already base link to the sink
         """      
-        return bool(self.flowTable.get_matching('dst:'+str(self.sinkAddress.intValue())))
+        return bool(self.flowTable.get_matching(Entry.getPacketWCKey(dst=self.sinkAddress.intValue())))
 
     async def getNextHopVsSink(self):
         """nex hop vs sink is the first configured entry at index TOSINK.
@@ -830,7 +829,7 @@ class Node:
             Addr: next hop address
         """
         addr = self.myAddress
-        matches = self.flowTable.get_matching('dst:'+str(self.sinkAddress.intValue()))
+        matches = self.flowTable.get_matching(Entry.getPacketWCKey(dst=self.sinkAddress.intValue()))
         if matches:
             max_key = max(matches, key=len)
             entry = matches[max_key]
@@ -868,7 +867,7 @@ class Node:
     async def  isAcceptedIdPacket(self, packet):
         return await self.isAcceptedIdAddress(packet.getDst())
 
-    def isAcceptedIdAddress(self, addr:Addr):
+    async def isAcceptedIdAddress(self, addr:Addr):
         return (addr.__eq__(self.myAddress) or addr.isBroadcast() or self.acceptedId.__contains__(addr))
 
     async def execWriteConfig(self, packet:ConfigPacket):
@@ -879,9 +878,9 @@ class Node:
         if conf == ConfigProperty.MY_ADDRESS.getValue():
             self.myAddress = Addr(val)
         elif conf == ConfigProperty.DIST.getValue():
-            self.sinkDistance == int.from_bytes(val, byteorder='big', signed=False)
+            self.sinkDistance = int.from_bytes(val, byteorder='big', signed=False)
         elif conf == ConfigProperty.REM_RULE.getValue():
-            for key in self.flowTable.get_matching(val.decode()):
+            for key in list(self.flowTable.get_matching(val.decode())):
                 logger.info(f"{self.id} REMOVE rule ({self.flowTable[key]}) at key {key}")
                 # self.flowTable.pop(key)
                 if key != '.*':
@@ -921,7 +920,7 @@ class Node:
                     if len(entry.windows):
                         await self.insertRule(entry)
                 else:
-                    for key in self.flowTable.get_matching('src:'+str(self.myAddress.intValue())):
+                    for key in list(self.flowTable.get_matching(Entry.getPacketWCKey(src=self.myAddress.intValue()))):
                         logger.info(f"{self.id} REMOVE rule ({self.flowTable[key]}) at key {key}")
                         if key != '.*':
                             del self.flowTable[key]
@@ -1001,7 +1000,7 @@ class Node:
             packet (_type_): unknown packet (search for a matching forwarding rule)
         """
         matches = []
-        key = 'src:'+str(packet.getSrc().intValue())+'dst:'+str(packet.getDst().intValue())+'typ:'+str(packet.getType())
+        key = Entry.getPacketWCKey(packet.getSrc().intValue(), packet.getDst().intValue(), packet.getType())
         matches = self.flowTable.get_matching(key)
         if matches:
             # get the most specific matched entry (rule)
@@ -1031,9 +1030,9 @@ class Node:
                 else:
                     remvList.append(item)
         for item in remvList:
-            logger.info(f"{self.id} REMOVE rule ({value.__str__()}) at key {item}")
-            if item != '.*':
-                del value
+            if item != '.*' and item in self.flowTable:
+                logger.info(f"{self.id} REMOVE expired rule ({self.flowTable[item].__str__()}) at key {item}")
+                del self.flowTable[item]
 
     async def updateLinkColor(self):
         """Updating the link color (for visualization purpose)"""
@@ -1213,7 +1212,7 @@ class Node:
             if cachesize:
                 if cachesize > (ct.MTU - (ct.DFLT_HDR_LEN + ct.AGGR_HDR_LEN)):
                     aggrP1 = AggrPacket.createAggrPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, type=ct.REPORT, aggr=self.cachedReports[:-1])
-                    aggrP2 = AggrPacket.createAggrPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, type=ct.REPORT, aggr=self.cachedReports[-1])
+                    aggrP2 = AggrPacket.createAggrPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, type=ct.REPORT, aggr=[self.cachedReports[-1]])
                     await self.runFlowMatch(aggrP1)
                     await self.runFlowMatch(aggrP2)
                 else:
@@ -1258,7 +1257,8 @@ class Node:
             if await self.execConfig(packet):
                 # if config packet is read-only, execute it and send the results back to the controller
                 packet.setSrc(self.myAddress)
-                path = packet.getPath().reverse()
+                path = packet.getPath()
+                path.reverse()
                 packet.setDst(path[len(path)-1])
                 packet.setTtl(ct.TTL_MAX)
                 await self.txpacket(packet)
@@ -1287,13 +1287,8 @@ class Node:
             else:
                 await self.runFlowMatch(packet)      
         elif await self.isAcceptedIdAddress(packet.getNxh()):
-            if self.aggrDistance == 0:
-                #TODO add the logic of aggregating data packets
-                packet.setDst(self.sinkAddress)
-                await self.runFlowMatch(packet)
-            else:
-                # find matched forwarding rule to the sink
-                await self.runFlowMatch(packet)
+            # find matched forwarding rule to the sink
+            await self.runFlowMatch(packet)
 
     async def rxResponse(self, packet:ResponsePacket):
         """handle received RESPONSE packets.
@@ -1551,7 +1546,7 @@ class FlowTable(dict):
             if len(self) < ct.FT_MAX_ENTRIES or self.node.isSink:
                 super().__setitem__(item, value)
                 logger.info(f"{self.node.id} INSERT rule ({value.__str__()}) at index {item}")
-            else: logger.info(f"{self.id} FULL flowtable of size:{len(self)}")
+            else: logger.info(f"{self.node.id} FULL flowtable of size:{len(self)}")
         
         asyncio.create_task(self.node.updateLinkColor())
 
