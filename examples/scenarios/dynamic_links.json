@@ -1,0 +1,16 @@
+{
+  "name": "dynamic_links",
+  "description": "49-node grid with time-varying links (4 dB Gauss-Markov shadowing, 60 s coherence) and 10% of the nodes walking (random waypoint, 0.5-1.5 m/s, 10 s pauses). Compares how fast each controller adapts.",
+  "sim_time": 900,
+  "warmup": 120,
+  "seeds": [1, 2, 3, 4, 5],
+  "controllers": ["shortest-path", "link-quality", "energy-aware"],
+  "topology": {"type": "grid", "nodes": 49, "spacing": 30, "sink_position": "center"},
+  "radio": {"propagation": "log_normal_shadowing", "path_loss_exponent": 3.0, "shadowing_std_db": 4.0},
+  "dynamics": {"shadowing_std_db": 4.0, "coherence_time_s": 60.0, "update_interval_s": 1.0,
+               "mobility": "random_waypoint", "mobile_fraction": 0.1,
+               "speed_min_mps": 0.5, "speed_max_mps": 1.5, "pause_s": 10.0,
+               "decorrelation_distance_m": 20.0},
+  "traffic": {"model": "periodic", "interval": 5.0, "payload_bytes": 20, "destination": "sink"},
+  "protocol": {"beacon_interval": 5.0, "report_interval": 5.0, "rule_idle_timeout": 30}
+}

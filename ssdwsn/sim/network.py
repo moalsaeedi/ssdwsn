@@ -10,6 +10,7 @@ from ssdwsn.sim.controller import Controller, get_controller
 from ssdwsn.sim.engine import Simulator
 from ssdwsn.sim.metrics import Metrics
 from ssdwsn.sim.node import SimNode
+from ssdwsn.sim.dynamics import LinkDynamics
 from ssdwsn.sim.radio import LinkModel, max_range
 from ssdwsn.sim.traffic import TrafficGenerator
 
@@ -37,7 +38,8 @@ class Network:
         self.sinks = list(self.topology.sinks)
         self._addr = [Addr(i) for i in range(self.n)]
         self._idx = {a.intValue(): i for i, a in enumerate(self._addr)}
-        self.links = self._links or LinkModel(self.topology.positions, self.cfg.radio, self.sim)
+        self.links = self._links or LinkModel(self.topology.positions, self.cfg.radio, self.sim,
+                                              self.cfg.dynamics)
         self.channel = Channel(self.sim, self.links, self.cfg.radio, self.metrics)
         e = self.cfg.energy
         if node_class is not None:
@@ -56,6 +58,7 @@ class Network:
             raise TypeError("controller must be a Controller instance, class or registered name")
         self.controller = controller
         self.traffic = TrafficGenerator(self)
+        self.dynamics = LinkDynamics(self)
         self.wall_time = None
         self._started = False
 
@@ -68,7 +71,7 @@ class Network:
         # draw random deployments until every node can reach a sink
         for _ in range(100):
             tp = topo.build(self.cfg, self.sim, self.cfg.energy.voltage)
-            links = LinkModel(tp.positions, self.cfg.radio, self.sim)
+            links = LinkModel(tp.positions, self.cfg.radio, self.sim, self.cfg.dynamics)
             nbrs = {i: [j for j in links.neighbors_ground_truth(i)
                         if links.rx_power(j, i) >= self.cfg.radio.rx_sensitivity_dbm] for i in range(tp.n)}
             if len(topo.connected_to_sink(tp, nbrs)) == tp.n:
@@ -132,6 +135,7 @@ class Network:
         if self._started:
             return
         self._started = True
+        self.dynamics.start()
         if self.cfg.protocol.static_routes:
             self._install_static_routes()
         self.controller.attach(self)
