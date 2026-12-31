@@ -364,8 +364,8 @@ class SixLowPan(_WirelessIntf):
         # system(f'ip link set monitor{self.seq} up')
         system(f"ip link set {self.name} up")
         system(f"ip addr add {self.ip6} dev {self.name}")
-        # ipp= check_output(f"ip addr show dev {self.name} | sed -e 's/^.*inet6 \([^ ]*\)\/.*$/\1/;t;d'", shell=True, text=True)
-        # ipp= check_output(f"ip addr show dev {self.name} | grep -B 1 inet6 | sed -ne 's/inet6\\([^ ]*\\)\/.*$/\\1/p'", shell=True, text=True).strip()
+        # ipp= check_output(f"ip addr show dev {self.name} | sed -e 's/^.*inet6 \\([^ ]*\\)\\/.*$/\\1/;t;d'", shell=True, text=True)
+        # ipp= check_output(f"ip addr show dev {self.name} | grep -B 1 inet6 | sed -ne 's/inet6\\([^ ]*\\)\\/.*$/\\1/p'", shell=True, text=True).strip()
         # ipp= check_output(f"ip addr show dev {self.name} | grep -B 1 inet6 | sed -ne 's/inet6\\([^ ]*\\)/\\1/p'", shell=True, text=True).strip().split(" ")
         # self.ip6 = ipp[1]
         # system('ip -6 route add default gw {} {}'.format(self.ip.split('/')[0], self.name))

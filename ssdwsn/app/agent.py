@@ -26,7 +26,16 @@ import torch as T
 import torch.nn.functional as F
 from ssdwsn.util.utils import quietRun, CustomFormatter
 from ssdwsn.app.lossFunction import lossBCE, lossCCE, lossMSE
-from app.utilts import polyak_average
+try:
+    from ssdwsn.app.utilts import (polyak_average, aggregate_by_node,
+        clip_unit_action, decode_forecast, derived_seed, get_mode, get_seed,
+        is_enhanced, is_legacy, policy_log_prob, ppo_clipped_surrogate_loss,
+        sample_policy_action, seed_all)
+except ImportError:  # inner ssdwsn/ directory on sys.path (original layout)
+    from app.utilts import (polyak_average, aggregate_by_node,
+        clip_unit_action, decode_forecast, derived_seed, get_mode, get_seed,
+        is_enhanced, is_legacy, policy_log_prob, ppo_clipped_surrogate_loss,
+        sample_policy_action, seed_all)
 from ssdwsn.app.dataset import RLDataset_PPO_shuffle, ExperienceSourceDataset
 from ssdwsn.app.network import PPO_GradientPolicy, PPO_Policy, PPO_ValueNet, PPO_Policy_Pred, PPO_ValueNet_Pred, DQN
 from torch.optim import Adam, AdamW
@@ -52,7 +61,19 @@ ch.setFormatter(CustomFormatter())
 logger.addHandler(ch)
 #-----------------------------------
 
-seed_everything(33, workers=True)
+# SSDWSN_MODE=enhanced (default): seeded deterministic streams.
+# SSDWSN_MODE=legacy: original behaviour, labelled; results from legacy
+# mode reproduce the audited defects and must not be reported as enhanced.
+SSDWSN_MODE = get_mode()
+SSDWSN_SEED = get_seed()
+if is_enhanced():
+    seed_everything(SSDWSN_SEED, workers=True)
+    seed_all(SSDWSN_SEED, stream='agent-import')
+else:
+    seed_everything(33, workers=True)
+logger.warning('SSDWSN_MODE=%s SSDWSN_SEED=%s%s', SSDWSN_MODE, SSDWSN_SEED,
+               ' (LEGACY: original PPO/action defects reproduced)'
+               if is_legacy() else '')
 T.cuda.empty_cache()
 num_devices = T.cuda.device_count() if T.cuda.is_available() else cpu_count()
 device = f'cuda:{num_devices-1}' if T.cuda.is_available() else 'cpu'
@@ -66,6 +87,15 @@ class PPO_ATCP(LightningModule):
                 epoch_repeat=4, policy_lr=1e-4, value_lr=1e-3, lr=1e-3, gamma=0.99, epsilon=0.3, entropy_coef=0.1,
                 loss_fn=F.mse_loss, optim=Adam):
         super().__init__()
+        self.ssdwsn_mode = get_mode()
+        self.ssdwsn_seed = get_seed()
+        self._rng = random.Random(
+            derived_seed(self.ssdwsn_seed, type(self).__name__ + ':shuffle'))
+        if is_enhanced():
+            # Deterministic network init independent of prior RNG draws.
+            seed_all(self.ssdwsn_seed, stream=type(self).__name__ + ':init')
+        logger.info('%s SSDWSN_MODE=%s SSDWSN_SEED=%s',
+                    type(self).__name__, self.ssdwsn_mode, self.ssdwsn_seed)
         self.loop = asyncio.get_running_loop()
         self.automatic_optimization = False
         self.ctrl = ctrl
@@ -127,7 +157,11 @@ class PPO_ATCP(LightningModule):
         return np.nan_to_num(R, nan=0)
     
     def step(self, action, obs, obs_nds):
-        action = MinMaxScaler((0,1)).fit_transform(action)
+        # Enhanced: elementwise clip only, no cross-node MinMax
+        # renormalisation; executed action == stored action.
+        # Legacy (labelled): original cross-node MinMaxScaler.
+        action = (clip_unit_action(action) if is_enhanced()
+                  else MinMaxScaler((0,1)).fit_transform(action))
         act_nds = dict(zip(obs_nds.flatten(), action))
         
         isaggr_idxs = np.where((action[:,0] > 0.50))
@@ -187,9 +221,9 @@ class PPO_ATCP(LightningModule):
         for step in range(self.hparams.samples_per_epoch):
             done = False
             done = np.zeros((1, 1))
-            log_prob, action = self.policy(obs.to_numpy())
-            action = action.detach().cpu().numpy()
-            log_prob = log_prob.detach().cpu().numpy()
+            # Enhanced: clipped action + its log-prob (executed == stored).
+            log_prob, action = sample_policy_action(
+                self.policy, obs.to_numpy(), 0.0, 1.0)
             # done[not done.all()] = True if self.epoch_cntr % self.hparams.samples_per_epoch == 0 else done
             nxt_obs, reward, done, info, nxt_sink_obs  = self.step(action, obs, nodes)
             self.buffer.append((obs.to_numpy(), log_prob, action, reward, done, nxt_obs.to_numpy()))
@@ -297,7 +331,7 @@ class PPO_ATCP(LightningModule):
         obs_b, log_prob_b, action_b, reward_b, done_b, nxt_obs_b = map(reshape_fn, batch)
         for _ in range(self.hparams.epoch_repeat):
             idx = list(range(sum(self.num_samples)))
-            random.shuffle(idx)
+            (self._rng if is_enhanced() else random).shuffle(idx)
             for i in idx:
                 yield obs_b[i], log_prob_b[i], action_b[i], reward_b[i], done_b[i], nxt_obs_b[i]
 
@@ -321,7 +355,9 @@ class PPO_ATCP(LightningModule):
         dataloader = DataLoader(
             dataset=dataset, 
             batch_size=self.hparams.batch_size,
-            num_workers=cpu_count(), #specific to my machine which has 12 CPU cores
+            # Enhanced: in-process loading, no worker RNG/ordering
+            # nondeterminism. Legacy: original cpu_count() workers.
+            num_workers=0 if is_enhanced() else cpu_count(),
         )
         return dataloader
 
@@ -336,7 +372,10 @@ class PPO_ATCP(LightningModule):
         state_values = self.value_net(obs_b)
 
         with T.no_grad():
-            _, nxt_action = self.target_policy(nxt_obs_b)
+            # nxt_action was sampled but never used; enhanced mode does
+            # not consume RNG draws for it. Legacy keeps the draw.
+            _, nxt_action = ((None, None) if is_enhanced()
+                             else self.target_policy(nxt_obs_b))
             nxt_state_values = self.target_val_net(nxt_obs_b)
             # nxt_state_values[done_b] = 0.0 
             target = reward_b + self.hparams.gamma * nxt_state_values
@@ -354,16 +393,19 @@ class PPO_ATCP(LightningModule):
         self.tb_logger.add_scalars('Training/Value/Loss', {'loss': value_loss}, global_step=self.global_step)
 
         # policy_opt
-        log_prob, _ = self.policy(obs_b)
-        prv_log_prob = log_prob_b
-        
-        rho = T.exp(log_prob - prv_log_prob)
-        # rho = log_prob / prv_log_prob
-
-        surrogate_1 = rho * advantages
-        surrogate_2 = T.clip(rho, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages
-
-        policy_loss = - T.minimum(surrogate_1, surrogate_2).mean()
+        if is_enhanced():
+            # PPO ratio for the SAME stored action that was executed,
+            # with the clipped surrogate.
+            log_prob = policy_log_prob(self.policy, obs_b, action_b)
+            policy_loss, rho = ppo_clipped_surrogate_loss(
+                log_prob, log_prob_b, advantages, self.hparams.epsilon)
+        else:  # legacy (labelled): log-prob of a freshly sampled action
+            log_prob, _ = self.policy(obs_b)
+            prv_log_prob = log_prob_b
+            rho = T.exp(log_prob - prv_log_prob)
+            surrogate_1 = rho * advantages
+            surrogate_2 = T.clip(rho, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages
+            policy_loss = - T.minimum(surrogate_1, surrogate_2).mean()
         policy_opt.zero_grad()
         # self.manual_backward(value_loss)
         policy_loss.backward()
@@ -448,6 +490,15 @@ class PPO_NSFP(LightningModule):
                 epoch_repeat=4, policy_lr=1e-4, value_lr=1e-3, lr=1e-3, gamma=0.99, epsilon=0.3, entropy_coef=0.1,
                 loss_fn=F.mse_loss, optim=AdamW):
         super().__init__()
+        self.ssdwsn_mode = get_mode()
+        self.ssdwsn_seed = get_seed()
+        self._rng = random.Random(
+            derived_seed(self.ssdwsn_seed, type(self).__name__ + ':shuffle'))
+        if is_enhanced():
+            # Deterministic network init independent of prior RNG draws.
+            seed_all(self.ssdwsn_seed, stream=type(self).__name__ + ':init')
+        logger.info('%s SSDWSN_MODE=%s SSDWSN_SEED=%s',
+                    type(self).__name__, self.ssdwsn_mode, self.ssdwsn_seed)
         self.loop = asyncio.get_running_loop()
         self.automatic_optimization = False
         self.ctrl = ctrl
@@ -509,9 +560,14 @@ class PPO_NSFP(LightningModule):
 
     def step(self, action, obs, obs_nds):
         act_obs = obs.get(self.action_cols).to_numpy()
-        scaler = MinMaxScaler((0,1)).fit(act_obs)
-        action =  scaler.transform(act_obs) + scaler.transform(act_obs) * action
-        action = scaler.inverse_transform(action)
+        if is_enhanced():
+            # Per-element decode of the stored fractional-change action;
+            # no scaler fitted across nodes/times.
+            action = decode_forecast(act_obs, action)
+        else:  # legacy (labelled): cross-row MinMaxScaler decode
+            scaler = MinMaxScaler((0,1)).fit(act_obs)
+            action =  scaler.transform(act_obs) + scaler.transform(act_obs) * action
+            action = scaler.inverse_transform(action)
         nds = np.unique(obs_nds, axis=0)
         for nd in nds.flatten().tolist():
             sel_route = []
@@ -593,9 +649,9 @@ class PPO_NSFP(LightningModule):
         for step in range(self.hparams.samples_per_epoch):
             done = False
             done = np.zeros((1, 1))
-            log_prob, action = self.policy(obs.to_numpy())
-            action = action.detach().cpu().numpy()
-            log_prob = log_prob.detach().cpu().numpy()
+            # Enhanced: clipped fractional-change action + its log-prob.
+            log_prob, action = sample_policy_action(
+                self.policy, obs.to_numpy(), -1.0, 1.0)
             # done[not done.all()] = True if self.epoch_cntr % self.hparams.samples_per_epoch == 0 else done
             nxt_obs, reward, done, info, nxt_sink_obs  = self.step(action, obs, nodes)
             self.buffer.append((obs.to_numpy(), log_prob, action, reward, done, nxt_obs.to_numpy()))
@@ -697,7 +753,7 @@ class PPO_NSFP(LightningModule):
         obs_b, log_prob_b, action_b, reward_b, done_b, nxt_obs_b = map(reshape_fn, batch)
         for _ in range(self.hparams.epoch_repeat):
             idx = list(range(sum(self.num_samples)))
-            random.shuffle(idx)
+            (self._rng if is_enhanced() else random).shuffle(idx)
             for i in idx:
                 yield obs_b[i], log_prob_b[i], action_b[i], reward_b[i], done_b[i], nxt_obs_b[i]
 
@@ -721,7 +777,9 @@ class PPO_NSFP(LightningModule):
         dataloader = DataLoader(
             dataset=dataset, 
             batch_size=self.hparams.batch_size,
-            num_workers=cpu_count(), #specific to my machine which has 12 CPU cores
+            # Enhanced: in-process loading, no worker RNG/ordering
+            # nondeterminism. Legacy: original cpu_count() workers.
+            num_workers=0 if is_enhanced() else cpu_count(),
         )
         return dataloader
 
@@ -736,7 +794,10 @@ class PPO_NSFP(LightningModule):
         state_values = self.value_net(obs_b)
 
         with T.no_grad():
-            _, nxt_action = self.target_policy(nxt_obs_b)
+            # nxt_action was sampled but never used; enhanced mode does
+            # not consume RNG draws for it. Legacy keeps the draw.
+            _, nxt_action = ((None, None) if is_enhanced()
+                             else self.target_policy(nxt_obs_b))
             nxt_state_values = self.target_val_net(nxt_obs_b)
             # nxt_state_values[done_b] = 0.0 
             target = reward_b + self.hparams.gamma * nxt_state_values
@@ -754,16 +815,19 @@ class PPO_NSFP(LightningModule):
         self.tb_logger.add_scalars('Training/Value/Loss', {'loss': value_loss}, global_step=self.global_step)
 
         # policy_opt
-        log_prob, _ = self.policy(obs_b)
-        prv_log_prob = log_prob_b
-        
-        rho = T.exp(log_prob - prv_log_prob)
-        # rho = log_prob / prv_log_prob
-
-        surrogate_1 = rho * advantages
-        surrogate_2 = T.clip(rho, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages
-
-        policy_loss = - T.minimum(surrogate_1, surrogate_2).mean()
+        if is_enhanced():
+            # PPO ratio for the SAME stored action that was executed,
+            # with the clipped surrogate.
+            log_prob = policy_log_prob(self.policy, obs_b, action_b)
+            policy_loss, rho = ppo_clipped_surrogate_loss(
+                log_prob, log_prob_b, advantages, self.hparams.epsilon)
+        else:  # legacy (labelled): log-prob of a freshly sampled action
+            log_prob, _ = self.policy(obs_b)
+            prv_log_prob = log_prob_b
+            rho = T.exp(log_prob - prv_log_prob)
+            surrogate_1 = rho * advantages
+            surrogate_2 = T.clip(rho, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages
+            policy_loss = - T.minimum(surrogate_1, surrogate_2).mean()
         policy_opt.zero_grad()
         # self.manual_backward(value_loss)
         policy_loss.backward()
@@ -848,6 +912,15 @@ class PPO_MP_ATCNSF(LightningModule):
                 epoch_repeat=4, policy_lr=1e-4, value_lr=1e-3, lr=1e-3, gamma=0.99, epsilon=0.3, entropy_coef=0.1,
                 loss_fn=F.mse_loss, optim=AdamW):
         super().__init__()
+        self.ssdwsn_mode = get_mode()
+        self.ssdwsn_seed = get_seed()
+        self._rng = random.Random(
+            derived_seed(self.ssdwsn_seed, type(self).__name__ + ':shuffle'))
+        if is_enhanced():
+            # Deterministic network init independent of prior RNG draws.
+            seed_all(self.ssdwsn_seed, stream=type(self).__name__ + ':init')
+        logger.info('%s SSDWSN_MODE=%s SSDWSN_SEED=%s',
+                    type(self).__name__, self.ssdwsn_mode, self.ssdwsn_seed)
         self.loop = asyncio.get_running_loop()
         self.automatic_optimization = False
         self.ctrl = ctrl
@@ -939,16 +1012,22 @@ class PPO_MP_ATCNSF(LightningModule):
                 selected_rows = action_optm[np.where(np.all(obs_nds == nd, axis=1))]
                 mean_actions[i] = np.mean(selected_rows, axis=0)
 
-            # Normalize mean_actions
-            mean_actions = MinMaxScaler((0, 1)).fit_transform(mean_actions)
+            # Enhanced: clip only (play_episodes already broadcast the
+            # per-node mean, so executed == stored). Legacy (labelled):
+            # original cross-node MinMax renormalisation of the mean.
+            mean_actions = (clip_unit_action(mean_actions) if is_enhanced()
+                            else MinMaxScaler((0, 1)).fit_transform(mean_actions))
 
             # Concatenate mean_actions with unique_nds
             action_nd_optm = np.hstack((unique_nds, mean_actions))
 
             act_pred_obs = obs.get(self.action_pred_cols).to_numpy()
-            scaler = MinMaxScaler((0,1)).fit(act_pred_obs)
-            action_pred =  scaler.transform(act_pred_obs) + scaler.transform(act_pred_obs) * action_pred
-            action_pred = scaler.inverse_transform(action_pred)
+            if is_enhanced():
+                action_pred = decode_forecast(act_pred_obs, action_pred)
+            else:  # legacy (labelled): cross-row MinMaxScaler decode
+                scaler = MinMaxScaler((0,1)).fit(act_pred_obs)
+                action_pred =  scaler.transform(act_pred_obs) + scaler.transform(act_pred_obs) * action_pred
+                action_pred = scaler.inverse_transform(action_pred)
 
             for nd in unique_nds.flatten().tolist():
                 # selected_rows = action_nd_optm[np.where(obs_nds[:, 0] == nd)[0]]
@@ -1049,12 +1128,18 @@ class PPO_MP_ATCNSF(LightningModule):
         for step in range(self.hparams.samples_per_epoch):
             done = False
             done = np.zeros((1, 1))
-            log_prob_pred, action_pred = self.policy_pred(obs.to_numpy())
-            action_pred = action_pred.detach().cpu().numpy()
-            log_prob_pred = log_prob_pred.detach().cpu().numpy()
-            log_prob_optm, action_optm = self.policy_optm(obs.to_numpy())
-            action_optm = action_optm.detach().cpu().numpy()
-            log_prob_optm = log_prob_optm.detach().cpu().numpy()
+            log_prob_pred, action_pred = sample_policy_action(
+                self.policy_pred, obs.to_numpy(), -1.0, 1.0)
+            log_prob_optm, action_optm = sample_policy_action(
+                self.policy_optm, obs.to_numpy(), 0.0, 1.0)
+            if is_enhanced():
+                # One command per node: broadcast the per-node mean before
+                # execution/storage and score that exact stored action.
+                action_optm = aggregate_by_node(action_optm, nodes)
+                with T.no_grad():
+                    log_prob_optm = policy_log_prob(
+                        self.policy_optm, obs.to_numpy(),
+                        action_optm).detach().cpu().numpy()
             # done[not done.all()] = True if self.epoch_cntr % self.hparams.samples_per_epoch == 0 else done
             nxt_obs, reward_pred, reward_optm, done, info, nxt_sink_obs  = self.step(action_pred, action_optm, obs, nodes)
             self.buffer.append((obs.to_numpy(), log_prob_pred, log_prob_optm, action_pred, action_optm, reward_pred, reward_optm, done, nxt_obs.to_numpy()))
@@ -1156,7 +1241,7 @@ class PPO_MP_ATCNSF(LightningModule):
         obs_b, log_prob_pred_b, log_prob_optm_b, action_pred_b, action_optm_b, reward_pred_b, reward_optm_b, done_b, nxt_obs_b = map(reshape_fn, batch)
         for _ in range(self.hparams.epoch_repeat):
             idx = list(range(sum(self.num_samples)))
-            random.shuffle(idx)
+            (self._rng if is_enhanced() else random).shuffle(idx)
             for i in idx:
                 yield obs_b[i], log_prob_pred_b[i], log_prob_optm_b[i], action_pred_b[i], action_optm_b[i], reward_pred_b[i], reward_optm_b[i], done_b[i], nxt_obs_b[i]
 
@@ -1182,7 +1267,9 @@ class PPO_MP_ATCNSF(LightningModule):
         dataloader = DataLoader(
             dataset=dataset, 
             batch_size=self.hparams.batch_size,
-            num_workers=cpu_count(), #specific to my machine which has 12 CPU cores
+            # Enhanced: in-process loading, no worker RNG/ordering
+            # nondeterminism. Legacy: original cpu_count() workers.
+            num_workers=0 if is_enhanced() else cpu_count(),
         )
         return dataloader
 
@@ -1198,8 +1285,10 @@ class PPO_MP_ATCNSF(LightningModule):
         state_values_optm = self.value_net_optm(obs_b)
 
         with T.no_grad():
-            _, nxt_action_pred = self.target_policy_pred(nxt_obs_b)
-            _, nxt_action_optm = self.target_policy_optm(nxt_obs_b)
+            _, nxt_action_pred = ((None, None) if is_enhanced()
+                             else self.target_policy_pred(nxt_obs_b))
+            _, nxt_action_optm = ((None, None) if is_enhanced()
+                             else self.target_policy_optm(nxt_obs_b))
             nxt_state_values_pred = self.target_val_net_pred(nxt_obs_b)
             nxt_state_values_optm = self.target_val_net_optm(nxt_obs_b)
             # nxt_state_values[done_b] = 0.0 
@@ -1230,16 +1319,19 @@ class PPO_MP_ATCNSF(LightningModule):
         self.tb_logger.add_scalars('Training/Value/Loss', {'loss': value_pred_loss+value_optm_loss}, global_step=self.global_step)
 
         # policy_pred_opt
-        log_prob_pred, _ = self.policy_pred(obs_b)
-        prv_log_prob_pred = log_prob_pred_b
-        
-        rho_pred = T.exp(log_prob_pred - prv_log_prob_pred)
-        # rho = log_prob / prv_log_prob
-
-        surrogate_1_pred = rho_pred * advantages_pred
-        surrogate_2_pred = T.clip(rho_pred, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages_pred
-
-        policy_pred_loss = - T.minimum(surrogate_1_pred, surrogate_2_pred).mean()
+        if is_enhanced():
+            log_prob_pred = policy_log_prob(
+                self.policy_pred, obs_b, action_pred_b)
+            policy_pred_loss, rho_pred = ppo_clipped_surrogate_loss(
+                log_prob_pred, log_prob_pred_b, advantages_pred,
+                self.hparams.epsilon)
+        else:  # legacy (labelled): freshly sampled action
+            log_prob_pred, _ = self.policy_pred(obs_b)
+            prv_log_prob_pred = log_prob_pred_b
+            rho_pred = T.exp(log_prob_pred - prv_log_prob_pred)
+            surrogate_1_pred = rho_pred * advantages_pred
+            surrogate_2_pred = T.clip(rho_pred, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages_pred
+            policy_pred_loss = - T.minimum(surrogate_1_pred, surrogate_2_pred).mean()
         policy_pred_opt.zero_grad()
         # self.manual_backward(value_loss)
         policy_pred_loss.backward()
@@ -1247,16 +1339,19 @@ class PPO_MP_ATCNSF(LightningModule):
         policy_pred_opt.step()
 
         # policy_optm_opt
-        log_prob_optm, _ = self.policy_optm(obs_b)
-        prv_log_prob_optm = log_prob_optm_b
-        
-        rho_optm = T.exp(log_prob_optm - prv_log_prob_optm)
-        # rho = log_prob / prv_log_prob
-
-        surrogate_1_optm = rho_optm * advantages_optm
-        surrogate_2_optm = T.clip(rho_optm, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages_optm
-
-        policy_optm_loss = - T.minimum(surrogate_1_optm, surrogate_2_optm).mean()
+        if is_enhanced():
+            log_prob_optm = policy_log_prob(
+                self.policy_optm, obs_b, action_optm_b)
+            policy_optm_loss, rho_optm = ppo_clipped_surrogate_loss(
+                log_prob_optm, log_prob_optm_b, advantages_optm,
+                self.hparams.epsilon)
+        else:  # legacy (labelled): freshly sampled action
+            log_prob_optm, _ = self.policy_optm(obs_b)
+            prv_log_prob_optm = log_prob_optm_b
+            rho_optm = T.exp(log_prob_optm - prv_log_prob_optm)
+            surrogate_1_optm = rho_optm * advantages_optm
+            surrogate_2_optm = T.clip(rho_optm, 1 - self.hparams.epsilon, 1 + self.hparams.epsilon) * advantages_optm
+            policy_optm_loss = - T.minimum(surrogate_1_optm, surrogate_2_optm).mean()
         policy_optm_opt.zero_grad()
         # self.manual_backward(value_loss)
         policy_optm_loss.backward()
@@ -1349,6 +1444,15 @@ class RPLS(LightningModule):
                 epoch_repeat=4, policy_lr=1e-4, value_lr=1e-3, lr=1e-3, gamma=0.99, epsilon=0.3, entropy_coef=0.1,
                 loss_fn=F.mse_loss, optim=Adam):
         super().__init__()
+        self.ssdwsn_mode = get_mode()
+        self.ssdwsn_seed = get_seed()
+        self._rng = random.Random(
+            derived_seed(self.ssdwsn_seed, type(self).__name__ + ':shuffle'))
+        if is_enhanced():
+            # Deterministic network init independent of prior RNG draws.
+            seed_all(self.ssdwsn_seed, stream=type(self).__name__ + ':init')
+        logger.info('%s SSDWSN_MODE=%s SSDWSN_SEED=%s',
+                    type(self).__name__, self.ssdwsn_mode, self.ssdwsn_seed)
         self.loop = asyncio.get_running_loop()
         self.automatic_optimization = False
         self.ctrl = ctrl
@@ -1400,7 +1504,11 @@ class RPLS(LightningModule):
         return np.nan_to_num(R, nan=0)
     
     def step(self, action, obs, obs_nds):
-        action = MinMaxScaler((0,1)).fit_transform(action)
+        # Enhanced: elementwise clip only, no cross-node MinMax
+        # renormalisation; executed action == stored action.
+        # Legacy (labelled): original cross-node MinMaxScaler.
+        action = (clip_unit_action(action) if is_enhanced()
+                  else MinMaxScaler((0,1)).fit_transform(action))
         act_nds = dict(zip(obs_nds.flatten(), action))
 
         isaggr_idxs = np.where((action[:,0] > 0.50))
@@ -1483,6 +1591,8 @@ class RPLS(LightningModule):
             done = np.zeros((1, 1))
             _, action = self.q_network(obs.to_numpy())
             action = action.detach().cpu().numpy()
+            if is_enhanced():
+                action = clip_unit_action(action)
             # done[not done.all()] = True if self.epoch_cntr % self.hparams.samples_per_epoch == 0 else done
             nxt_obs, reward, done, info, nxt_sink_obs  = self.step(action, obs, nodes)
             print('reach here ..')
@@ -1590,7 +1700,7 @@ class RPLS(LightningModule):
         obs_b, action_b, reward_b, done_b, nxt_obs_b = map(reshape_fn, batch)
         for _ in range(self.hparams.epoch_repeat):
             idx = list(range(sum(self.num_samples)))
-            random.shuffle(idx)
+            (self._rng if is_enhanced() else random).shuffle(idx)
             for i in idx:
                 yield obs_b[i], action_b[i], reward_b[i], done_b[i], nxt_obs_b[i]
 
@@ -1614,7 +1724,9 @@ class RPLS(LightningModule):
         dataloader = DataLoader(
             dataset=dataset, 
             batch_size=self.hparams.batch_size,
-            num_workers=cpu_count(), #specific to my machine which has 12 CPU cores
+            # Enhanced: in-process loading, no worker RNG/ordering
+            # nondeterminism. Legacy: original cpu_count() workers.
+            num_workers=0 if is_enhanced() else cpu_count(),
         )
         return dataloader
 
@@ -1699,6 +1811,15 @@ class DRLIR(LightningModule):
                 epoch_repeat=4, policy_lr=1e-4, value_lr=1e-3, lr=1e-3, gamma=0.99, epsilon=0.3, entropy_coef=0.1,
                 loss_fn=F.mse_loss, optim=Adam):
         super().__init__()
+        self.ssdwsn_mode = get_mode()
+        self.ssdwsn_seed = get_seed()
+        self._rng = random.Random(
+            derived_seed(self.ssdwsn_seed, type(self).__name__ + ':shuffle'))
+        if is_enhanced():
+            # Deterministic network init independent of prior RNG draws.
+            seed_all(self.ssdwsn_seed, stream=type(self).__name__ + ':init')
+        logger.info('%s SSDWSN_MODE=%s SSDWSN_SEED=%s',
+                    type(self).__name__, self.ssdwsn_mode, self.ssdwsn_seed)
         self.loop = asyncio.get_running_loop()
         self.automatic_optimization = False
         self.ctrl = ctrl
@@ -1761,7 +1882,11 @@ class DRLIR(LightningModule):
         return np.nan_to_num(R, nan=0)
     
     def step(self, action, obs, obs_nds):
-        action = MinMaxScaler((0,1)).fit_transform(action)
+        # Enhanced: elementwise clip only, no cross-node MinMax
+        # renormalisation; executed action == stored action.
+        # Legacy (labelled): original cross-node MinMaxScaler.
+        action = (clip_unit_action(action) if is_enhanced()
+                  else MinMaxScaler((0,1)).fit_transform(action))
         act_nds = dict(zip(obs_nds.flatten(), action))
 
         isaggr_idxs = np.where((action[:,0] > 0.50))
@@ -1844,6 +1969,8 @@ class DRLIR(LightningModule):
             done = np.zeros((1, 1))
             _, action = self.q_network(obs.to_numpy())
             action = action.detach().cpu().numpy()
+            if is_enhanced():
+                action = clip_unit_action(action)
             # done[not done.all()] = True if self.epoch_cntr % self.hparams.samples_per_epoch == 0 else done
             nxt_obs, reward, done, info, nxt_sink_obs  = self.step(action, obs, nodes)
             self.buffer.append((obs.to_numpy(), action, reward, done, nxt_obs.to_numpy()))
@@ -1950,7 +2077,7 @@ class DRLIR(LightningModule):
         obs_b, action_b, reward_b, done_b, nxt_obs_b = map(reshape_fn, batch)
         for _ in range(self.hparams.epoch_repeat):
             idx = list(range(sum(self.num_samples)))
-            random.shuffle(idx)
+            (self._rng if is_enhanced() else random).shuffle(idx)
             for i in idx:
                 yield obs_b[i], action_b[i], reward_b[i], done_b[i], nxt_obs_b[i]
 
@@ -1974,7 +2101,9 @@ class DRLIR(LightningModule):
         dataloader = DataLoader(
             dataset=dataset, 
             batch_size=self.hparams.batch_size,
-            num_workers=cpu_count(), #specific to my machine which has 12 CPU cores
+            # Enhanced: in-process loading, no worker RNG/ordering
+            # nondeterminism. Legacy: original cpu_count() workers.
+            num_workers=0 if is_enhanced() else cpu_count(),
         )
         return dataloader
 
@@ -2059,6 +2188,15 @@ class RLSDWSN(LightningModule):
                 epoch_repeat=4, policy_lr=1e-4, value_lr=1e-3, lr=1e-3, gamma=0.99, epsilon=0.3, entropy_coef=0.1,
                 loss_fn=F.mse_loss, optim=Adam):
         super().__init__()
+        self.ssdwsn_mode = get_mode()
+        self.ssdwsn_seed = get_seed()
+        self._rng = random.Random(
+            derived_seed(self.ssdwsn_seed, type(self).__name__ + ':shuffle'))
+        if is_enhanced():
+            # Deterministic network init independent of prior RNG draws.
+            seed_all(self.ssdwsn_seed, stream=type(self).__name__ + ':init')
+        logger.info('%s SSDWSN_MODE=%s SSDWSN_SEED=%s',
+                    type(self).__name__, self.ssdwsn_mode, self.ssdwsn_seed)
         self.loop = asyncio.get_running_loop()
         self.automatic_optimization = False
         self.ctrl = ctrl
@@ -2120,7 +2258,11 @@ class RLSDWSN(LightningModule):
         return np.nan_to_num(R, nan=0)
     
     def step(self, action, obs, obs_nds):
-        action = MinMaxScaler((0,1)).fit_transform(action)
+        # Enhanced: elementwise clip only, no cross-node MinMax
+        # renormalisation; executed action == stored action.
+        # Legacy (labelled): original cross-node MinMaxScaler.
+        action = (clip_unit_action(action) if is_enhanced()
+                  else MinMaxScaler((0,1)).fit_transform(action))
         act_nds = dict(zip(obs_nds.flatten(), action))
 
         isaggr_idxs = np.where((action[:,0] > 0.50))
@@ -2181,6 +2323,8 @@ class RLSDWSN(LightningModule):
             done = np.zeros((1, 1))
             _, action = self.q_network(obs.to_numpy())
             action = action.detach().cpu().numpy()
+            if is_enhanced():
+                action = clip_unit_action(action)
             # done[not done.all()] = True if self.epoch_cntr % self.hparams.samples_per_epoch == 0 else done
             nxt_obs, reward, done, info, nxt_sink_obs  = self.step(action, obs, nodes)
             self.buffer.append((obs.to_numpy(), action, reward, done, nxt_obs.to_numpy()))
@@ -2287,7 +2431,7 @@ class RLSDWSN(LightningModule):
         obs_b, action_b, reward_b, done_b, nxt_obs_b = map(reshape_fn, batch)
         for _ in range(self.hparams.epoch_repeat):
             idx = list(range(sum(self.num_samples)))
-            random.shuffle(idx)
+            (self._rng if is_enhanced() else random).shuffle(idx)
             for i in idx:
                 yield obs_b[i], action_b[i], reward_b[i], done_b[i], nxt_obs_b[i]
 
@@ -2311,7 +2455,9 @@ class RLSDWSN(LightningModule):
         dataloader = DataLoader(
             dataset=dataset, 
             batch_size=self.hparams.batch_size,
-            num_workers=cpu_count(), #specific to my machine which has 12 CPU cores
+            # Enhanced: in-process loading, no worker RNG/ordering
+            # nondeterminism. Legacy: original cpu_count() workers.
+            num_workers=0 if is_enhanced() else cpu_count(),
         )
         return dataloader
 

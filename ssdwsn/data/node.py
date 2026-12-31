@@ -35,13 +35,17 @@ import netifaces as ni
 import json
 import asyncio, logging
 from ssdwsn.data.addr import Addr
-from ssdwsn.data.neighbor import Neighbor
+from ssdwsn.data.neighbor import Neighbor, paginate_neighbor_table
+from ssdwsn.util.mode import (Mode, Config, get_config, period_sleeps_s,
+                              should_drop_for_delay, side_channel_cost,
+                              aggregation_entry_expired,
+                              aggregation_flush_due)
 from ssdwsn.openflow.packet import Packet
 from ssdwsn.util.constants import Constants as ct
 from ssdwsn.openflow.action import Action, ForwardUnicastAction, DropAction
 from ssdwsn.util.utils import mergeBytes, mapRSSI, compare, Suspendable, CustomFormatter, ipAdd6, runCmd, portToAddrStr, zero_division, getColorVal
 from ssdwsn.openflow.window import Window
-from ssdwsn.openflow.entry import Entry
+from ssdwsn.openflow.entry import Entry, select_flow_match, insert_flow_entry, expire_flow_entries
 from ssdwsn.data.addr import Addr
 from ssdwsn.data.neighbor import Neighbor
 from ssdwsn.openflow.packet import BeaconPacket, DataPacket, OpenPathPacket, Packet, ReportPacket, RequestPacket, ConfigPacket, ConfigProperty, ResponsePacket, RegProxyPacket, AggrPacket
@@ -65,7 +69,7 @@ logger.addHandler(ch)
 
 class Node:
     """Abstract Node Process"""
-    def __init__(self, net:int, addr:Addr, portSeq:int, battery=None, pos:tuple=None, topo=None, ctrl=None, cls=None):
+    def __init__(self, net:int, addr:Addr, portSeq:int, battery=None, pos:tuple=None, topo=None, ctrl=None, cls=None, config=None):
         """Create a node process
 
         Args:
@@ -79,11 +83,16 @@ class Node:
         self.topofilename = topo if topo else 'topo'
         self.ctrl = ctrl
         self.seq = portSeq
+        # Shared LEGACY/ENHANCED config (env SSDWSN_MODE/SSDWSN_SEED/
+        # SSDWSN_SIDE_CHANNEL, default enhanced); explicit config wins.
+        # Seeded per-node RNG stream: never reseeded from the wall clock.
+        self.config = get_config(config)
+        self.rng = self.config.rng('node:%s.%s' % (net, addr))
         #Battery
         self.battery = None
-        if not(battery is None): 
+        if not(battery is None):
                 self.battery = battery
-        else: self.battery = Dischargable()
+        else: self.battery = Dischargable(config=self.config)
         #Requests count.
         self.requestId = 0
         #Accepted IDs
@@ -136,6 +145,22 @@ class Node:
         #cache
         self.cachedReports = []
         self.cachedData = []
+        # Aggregation bookkeeping: queue times for timer flush and
+        # delta-cache install times for TTL expiry (enhanced mode).
+        self._cachedReportTimes = []
+        self._aggrMembTimes = {}
+        if not hasattr(self, 'aggrMembs'):
+            self.aggrMembs = {}
+        # Delay samples are recorded uncensored in enhanced mode;
+        # legacy drops at/above MAX_DELAY and counts the drops here.
+        self.delaySamplesMs = []
+        self.delayDropped = 0
+        # ZeroMQ visualisation side channel accounting (costed when
+        # explicitly enabled in enhanced mode, free in legacy).
+        self.sideChannelMessages = 0
+        self.sideChannelBytes = 0
+        self.sideChannelDelayS = 0.0
+        self.sideChannelChargeMc = 0.0
         #Interfaces
         self.intfs = []
         self.wintf = None
@@ -151,6 +176,33 @@ class Node:
         self.ready = True
         #Time transmission intervals
         self.ts_dict = {}
+
+    # --- mode / side-channel helpers -------------------------------------
+    def _bitrate_bps(self):
+        """Radio bitrate for airtime costing (interface params are kbps)."""
+        try:
+            return float(self.wintf.params['bandwidth']) * 1000.0
+        except Exception:
+            return self.config.bitrate_bps
+
+    def _side_channel_publish(self, nbytes):
+        """Gate + cost one visualisation side-channel message.
+
+        Returns True if the caller may publish. Removed (enhanced
+        default or SSDWSN_SIDE_CHANNEL=0): False, nothing is sent and
+        in-band REPORT carries the state. Legacy: free. Enhanced and
+        explicitly enabled: charged TX airtime + delay accounted.
+        The sink<->controller control channel is not gated here.
+        """
+        allowed, delay_s, charge_mc = side_channel_cost(nbytes, self.config)
+        if not allowed:
+            return False
+        self.sideChannelMessages += 1
+        self.sideChannelBytes += int(nbytes)
+        self.sideChannelDelayS += delay_s
+        if charge_mc:
+            self.sideChannelChargeMc += self.battery.sideChannel(nbytes)
+        return True
 
     async def terminatef(self):
         logger.warn(f'node {self.id} is terminated .....................')
@@ -230,6 +282,7 @@ class Node:
         # tasks.append(self.loop.run_in_executor(pool, self.updateNGWorker))
         tasks.append(self.loop.run_in_executor(pool, self.statusWorker))
         tasks.append(self.loop.run_in_executor(pool, self.reportWorker))
+        tasks.append(self.loop.run_in_executor(pool, self.aggregationWorker))
         tasks.append(self.loop.run_in_executor(pool, self.beaconWorker))
 
         await asyncio.gather(*tasks)
@@ -290,7 +343,7 @@ class Node:
                             ts1 = time.time()
                             self.sock.sendto(packet.toByteArray(), sockaddr)
                             ts2 = time.time()
-                            self.battery.transmitRadio(ts2-ts1)
+                            self.battery.transmitRadio(ts2-ts1, nbytes=len(packet.toByteArray()), bitrate_bps=self._bitrate_bps())
                             await self.updateStats('tx', packet)
                             logger.info(f'{self.id}-----> Sends Packet type ({packet.getTypeName()}) | {packet.getSrc()} --> {packet.getDst()} - Next Hop({packet.getNxh()})')
                     elif tmpId in self.neighborTable:
@@ -326,7 +379,7 @@ class Node:
                         ts1 = time.time()
                         self.sock.sendto(packet.toByteArray(), sockaddr)
                         ts2 = time.time()
-                        self.battery.transmitRadio(ts2-ts1) 
+                        self.battery.transmitRadio(ts2-ts1, nbytes=len(packet.toByteArray()), bitrate_bps=self._bitrate_bps()) 
                         await self.updateStats('tx', packet)
                         logger.info(f'{self.id}-----> Sends Packet type ({packet.getTypeName()}) | {packet.getSrc()} --> {packet.getDst()} - Next Hop({packet.getNxh()})')
                 except Exception as e:
@@ -359,7 +412,11 @@ class Node:
             ptype = packet.getType()
             send_ts = packet.getTS()
             delay = (recv_ts - send_ts)*1000
-            if delay >= ct.MAX_DELAY:
+            # Enhanced: delay is recorded uncensored and never drops the
+            # packet. Legacy: drop at/above MAX_DELAY (200 ms) as before.
+            self.delaySamplesMs.append(delay)
+            if should_drop_for_delay(delay, self.config):
+                self.delayDropped += 1
                 logger.info(f'DROPE IN {self.id} PACKET type ({packet.getTypeName()}) | {packet.getSrc()} --> {packet.getDst()} and Prev hope is {packet.getPrh()} DELAY: {delay} (ms)')
                 await self.updateStats('drop', packet)
                 return
@@ -370,11 +427,14 @@ class Node:
 
                 if dstid == self.id and self.isSink and ptype == ct.DATA:
                     self.ts_dict.pop(send_ts)
+                    elapsed = recv_ts - send_ts
                     data = {"id":srcid,
                             "delay":delay,
-                            "throughput":(len(packet.toByteArray())*0.001*8)/((recv_ts - send_ts))
+                            "throughput":(len(packet.toByteArray())*0.001*8)/elapsed if elapsed > 0 else 0.0
                         }
-                    self.stats.extend(b'ST'+b'perf'+str(json.dumps(data)).encode('utf-8')+b';')
+                    perf = b'ST'+b'perf'+str(json.dumps(data)).encode('utf-8')+b';'
+                    if self.config.side_channel_enabled:
+                        self.stats.extend(perf)
                 await self.updateStats(rx, packet)
                 logger.info(f'{self.id}<----- Receives Packet type ({packet.getTypeName()}) | {packet.getSrc()} --> {packet.getDst()} and Prev hope is {packet.getPrh()})')
             except Exception as ex:
@@ -393,7 +453,9 @@ class Node:
                 ts1 = time.time()
                 if (lambda: self.battery.getLevel())() == 0:
                     logger.warn(f'{self.id} BATTERY is empty...')
-                    self.stats.extend(b'ST'+b'NODE'+str(json.dumps({'id':self.id, 'color':'black'})).encode('utf-8')+b';')
+                    node_msg = b'ST'+b'NODE'+str(json.dumps({'id':self.id, 'color':'black'})).encode('utf-8')+b';'
+                    if self.config.side_channel_enabled:
+                        self.stats.extend(node_msg)
                     self.isActive = False
                     break           
                 await asyncio.sleep(2)
@@ -415,7 +477,7 @@ class Node:
                 ts1 = time.time()
                 data, addr, qsize = await self.sock.recvfrom()
                 ts2 = time.time()
-                self.battery.receivedRadio(ts2-ts1)
+                self.battery.receivedRadio(ts2-ts1, nbytes=len(data), bitrate_bps=self._bitrate_bps())
                 if len(data) >= ct.DFLT_HDR_LEN and len(data) <= ct.MTU:
                     packet = Packet(data)
                     await self.rxPacket(Packet(data), round(time.time(), 4))
@@ -424,38 +486,72 @@ class Node:
 
     def beaconWorker(self):
         """worker to schedual sending beacons to neighbors (triggered from the sink node)
-        """        
+
+        Enhanced: beacon period == commanded betti. Legacy: fixed
+        MAX_BE_TTI cycle, betti only shifts the phase.
+        """
         async def async_thread():
             while self.ready:
-                await asyncio.sleep(self.betti['value']/ct.MILLIS_IN_SECOND)
+                sleeps = period_sleeps_s(self.betti['value'], ct.MAX_BE_TTI,
+                                         self.config)
+                await asyncio.sleep(sleeps[0])
                 if self.isActive and self.sinkDistance < ct.DIST_MAX + 1:
                     for key, val in self.neighborTable.items():
                         if val.getToSinkDist() > self.sinkDistance+1:
                             await self.sendBeacon(acked=False, dst=Addr(re.sub(r'^.*?.', '', key)[1:]))
                     await self.updateLinkColor()
-                await asyncio.sleep((ct.MAX_BE_TTI - self.betti['value'])/ct.MILLIS_IN_SECOND)
+                if len(sleeps) > 1:
+                    await asyncio.sleep(sleeps[1])
         asyncio.run(async_thread())
     
     def reportWorker(self):
         """worker to schedual sending reports to the controller
-        """    
-        async def async_thread(): 
+
+        Enhanced: reporting period == commanded rptti (variable), and
+        neighbour tables over 26 entries are sent as multiple REPORT
+        pages. Legacy: fixed MAX_RP_TTI (5 s) cycle with rptti as
+        phase only, and a dense table reports zero neighbours.
+        """
+        async def async_thread():
             await asyncio.sleep(30)
             while self.ready:
-                await asyncio.sleep(self.rptti['value']/ct.MILLIS_IN_SECOND)
+                sleeps = period_sleeps_s(self.rptti['value'], ct.MAX_RP_TTI,
+                                         self.config)
+                await asyncio.sleep(sleeps[0])
                 if self.isActive and self.sinkDistance < ct.DIST_MAX+1:
-                    packet = await self.createReportPacket()
-                    if self.isSink:
-                        await self.controllerTx(packet)
-                    else:
-                        await self.runFlowMatch(packet)
-                await asyncio.sleep((ct.MAX_RP_TTI - self.rptti['value'])/ct.MILLIS_IN_SECOND)
-        asyncio.run(async_thread())    
+                    for packet in await self.createReportPackets():
+                        if self.isSink:
+                            await self.controllerTx(packet)
+                        else:
+                            await self.runFlowMatch(packet)
+                if len(sleeps) > 1:
+                    await asyncio.sleep(sleeps[1])
+        asyncio.run(async_thread())
+
+    def aggregationWorker(self):
+        """Timer flush for aggregated reports (enhanced only).
+
+        Legacy aggregation flushes on size threshold only, so pending
+        payloads can be withheld indefinitely; enhanced flushes once
+        the oldest has waited aggregation_flush_s. The worker is a
+        no-op sleep loop in legacy mode.
+        """
+        async def async_thread():
+            while self.ready:
+                await asyncio.sleep(min(1.0, max(0.05,
+                                                 self.config.aggregation_flush_s)))
+                if self.config.enhanced:
+                    await self.flushAggregation()
+        asyncio.run(async_thread()) 
 
     def statusWorker(self):
         """worker to publish the node's performance metrics (for evaluation purpose)
         """
         async def async_thread():
+            if not self.config.side_channel_enabled:
+                # Side channel removed: no visualisation socket at all,
+                # node state reaches the controller via in-band REPORT.
+                return
             self.zmqContext_visec = Context.instance()
             self.ctrlURL_visec = 'tcp://'+self.ctrl[0]+':'+str(self.ctrl[1]+3) 
             self.stvipub = self.zmqContext_visec.socket(zmq.PUB)
@@ -495,7 +591,8 @@ class Node:
                             "betti":self.betti['value']
                         }
                     self.stats.extend(b'ST'+b'ndtraffic'+str(json.dumps(data)).encode('utf-8')+b";")
-                    self.stvipub.send(bytes(self.stats))
+                    if self._side_channel_publish(len(self.stats)):
+                        self.stvipub.send(bytes(self.stats))
                     self.stats.clear()
                     self.batt['value_ts'] = 0
                     self.sentBeacons['value_ts'] = 0
@@ -768,12 +865,35 @@ class Node:
             p.setNxh(Addr(ct.BROADCAST_ADDR))     
         return p
 
-    async def createReportPacket(self):
-        """Create a Report Packet (for upating the controller with the Node's status/statistics"""
-        p = ReportPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, distance=self.sinkDistance, battery=self.battery.getLevel(),
-                         pos=self.position, intfType=await self.getIntfType(), sensorType=await self.getSensorType(), port=self.wintf.port-ct.BASE_NODE_PORT)   
-        p.setNeighbors(self.neighborTable)
-        return p
+    async def createReportPackets(self, neighborTable=None):
+        """Create REPORT packet(s) updating the controller with status.
+
+        One packet per neighbour page (<=26 neighbours, the wire cap):
+        enhanced dense nodes report every neighbour across pages
+        instead of silently reporting zero. The wire format carries no
+        page index (packet.py is unchanged), so pages are sent in
+        deterministic sorted-key order and receivers merge successive
+        reports from the same source; completeness is checkable with
+        neighbor.reassemble_neighbor_table on the page tables.
+        Legacy returns a single packet, empty of neighbours when dense.
+        """
+        table = self.neighborTable if neighborTable is None else neighborTable
+        packets = []
+        for page_table in paginate_neighbor_table(table, config=self.config):
+            p = ReportPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, distance=self.sinkDistance, battery=self.battery.getLevel(),
+                             pos=self.position, intfType=await self.getIntfType(), sensorType=await self.getSensorType(), port=self.wintf.port-ct.BASE_NODE_PORT)
+            p.setNeighbors(page_table)
+            packets.append(p)
+        return packets
+
+    async def createReportPacket(self, neighborTable=None):
+        """Create a single Report Packet (first neighbour page).
+
+        Kept for API compatibility; reportWorker uses
+        createReportPackets() so no neighbour is dropped.
+        """
+        packets = await self.createReportPackets(neighborTable)
+        return packets[0]
     
     async def sendBeacon(self, acked:bool, dst:Addr=None):
         packet = await self.createBeaconPacket(acked, dst)
@@ -820,7 +940,7 @@ class Node:
     async def hasLinkToSink(self):
         """Check wether the node has already base link to the sink
         """      
-        return bool(self.flowTable.get_matching(Entry.getPacketWCKey(dst=self.sinkAddress.intValue())))
+        return bool(self.flowTable.get_matching('dst:'+str(self.sinkAddress.intValue())))
 
     async def getNextHopVsSink(self):
         """nex hop vs sink is the first configured entry at index TOSINK.
@@ -829,7 +949,7 @@ class Node:
             Addr: next hop address
         """
         addr = self.myAddress
-        matches = self.flowTable.get_matching(Entry.getPacketWCKey(dst=self.sinkAddress.intValue()))
+        matches = self.flowTable.get_matching('dst:'+str(self.sinkAddress.intValue()))
         if matches:
             max_key = max(matches, key=len)
             entry = matches[max_key]
@@ -858,11 +978,13 @@ class Node:
         Args:
             rule (Entry): flow table entry
         """
-        # generate the wildcard key
-        key = Entry.getEntryWCKey(rule)
-        if not key:
-            key = await self.searchRule(rule)
-        self.flowTable[key] = rule
+        if self.config.legacy:
+            key = Entry.getEntryWCKey(rule)
+            if not key:
+                key = await self.searchRule(rule)
+            self.flowTable[key] = rule
+        else:
+            insert_flow_entry(self.flowTable, rule)
 
     async def  isAcceptedIdPacket(self, packet):
         return await self.isAcceptedIdAddress(packet.getDst())
@@ -920,7 +1042,7 @@ class Node:
                     if len(entry.windows):
                         await self.insertRule(entry)
                 else:
-                    for key in list(self.flowTable.get_matching(Entry.getPacketWCKey(src=self.myAddress.intValue()))):
+                    for key in list(self.flowTable.get_matching('src:'+str(self.myAddress.intValue()))):
                         logger.info(f"{self.id} REMOVE rule ({self.flowTable[key]}) at key {key}")
                         if key != '.*':
                             del self.flowTable[key]
@@ -931,7 +1053,11 @@ class Node:
                 if self.ctrl[2] in ('ATCP-ctrl', 'MP-ATCNSF-ctrl'):
                     self.rptti['value'] = abs((round(time.time(), 4) - ts)*ct.MILLIS_IN_SECOND + int.from_bytes(val[idx+1:idx+1+ct.DRL_RT_LEN], byteorder='big', signed=False))
                     if self.rptti['value'] > ct.MAX_RP_TTI:
-                        self.rptti['value'] -= ct.MAX_RP_TTI
+                        # legacy: phase wrap in fixed cycle; enhanced:
+                        # period is the command, clamped to the maximum
+                        self.rptti['value'] = (self.rptti['value'] - ct.MAX_RP_TTI
+                                               if self.config.legacy
+                                               else ct.MAX_RP_TTI)
                     await self.updateStats('rptti')
                 # '''
                 idx += ct.DRL_RT_LEN+1
@@ -1000,12 +1126,16 @@ class Node:
             packet (_type_): unknown packet (search for a matching forwarding rule)
         """
         matches = []
-        key = Entry.getPacketWCKey(packet.getSrc().intValue(), packet.getDst().intValue(), packet.getType())
-        matches = self.flowTable.get_matching(key)
+        if self.config.legacy:
+            key = 'src:'+str(packet.getSrc().intValue())+'dst:'+str(packet.getDst().intValue())+'typ:'+str(packet.getType())
+            matches = self.flowTable.get_matching(key)
+            max_key = max(matches, key=len) if matches else None
+            entry = matches[max_key] if matches else None
+        else:
+            selected = select_flow_match(self.flowTable, packet, getattr(self,'statusRegister',None), note_match=False)
+            matches = {selected[0]: selected[1]} if selected else {}
+            max_key, entry = selected if selected else (None, None)
         if matches:
-            # get the most specific matched entry (rule)
-            max_key = max(matches, key=len)
-            entry = matches[max_key]
             for action in entry.getActions():
                 await self.runAction(action, packet)
             entry.getStats().restoreIdle()
@@ -1019,23 +1149,23 @@ class Node:
                 await self.runFlowMatch(rp)
 
     def remvExpiredEnties(self, span_time):
-        """update the flow table. Remove entries with expired idle-timeout.
-        """
-        remvList = []
-        for item, value in self.flowTable.items():
-            idletimeout = value.getStats().getIdle()
-            if idletimeout != ct.RL_IDLE_PERM:
-                if idletimeout >= 1:
+        """Enhanced: tick idle timers and delete expired entries (REPORT-drop
+        recovers). Legacy: decrement only, never expire, as audited."""
+        if self.config.legacy:
+            remvList=[]
+            for item, value in list(self.flowTable.items()):
+                if value.getStats().getIdle() != ct.RL_IDLE_PERM:
                     value.getStats().decrementIdle(abs(int(span_time)))
-                else:
-                    remvList.append(item)
-        for item in remvList:
-            if item != '.*' and item in self.flowTable:
-                logger.info(f"{self.id} REMOVE expired rule ({self.flowTable[item].__str__()}) at key {item}")
-                del self.flowTable[item]
+            return remvList
+        removed = expire_flow_entries(self.flowTable, abs(float(span_time)))
+        for item in removed:
+            logger.info(f"{self.id} REMOVE expired rule at key {item}")
+        return removed
 
     async def updateLinkColor(self):
         """Updating the link color (for visualization purpose)"""
+        if not self.config.side_channel_enabled:
+            return
         if self.isActive:
             links = []
             source = self.id    
@@ -1054,9 +1184,13 @@ class Node:
                 else:
                     links.append({'source':source, 'target':node, 'color':'black'})
             
-            self.stats.extend(b'ST'+b'LINK'+str(json.dumps({'id':source, 'links':links})).encode('utf-8')+b';')
+            link_msg = b'ST'+b'LINK'+str(json.dumps({'id':source, 'links':links})).encode('utf-8')+b';'
+            if self.config.side_channel_enabled:
+                self.stats.extend(link_msg)
             if not self.isSink:
-                self.stats.extend(b'ST'+b'NODE'+str(json.dumps({'id':self.id, 'color':'orange' if self.isAggr else 'blue'})).encode('utf-8')+b';')
+                node_msg = b'ST'+b'NODE'+str(json.dumps({'id':self.id, 'color':'orange' if self.isAggr else 'blue'})).encode('utf-8')+b';'
+                if self.config.side_channel_enabled:
+                    self.stats.extend(node_msg)
     
     async def rxHandler(self, p:list):
         """handle received packet
@@ -1174,6 +1308,64 @@ class Node:
         else:
             await self.runFlowMatch(packet)
 
+    def _expireAggrMembers(self, now=None):
+        """Drop aggregation delta-cache entries past their TTL.
+
+        Enhanced only: the next report from an expired source is
+        forwarded in full instead of as a delta against a stale base.
+        Legacy entries never expire. Returns expired source ids.
+        """
+        if self.config.legacy:
+            return []
+        now = time.time() if now is None else now
+        expired = [src for src, ts in list(self._aggrMembTimes.items())
+                   if aggregation_entry_expired(ts, now, self.config)]
+        for src in expired:
+            self.aggrMembs.pop(src, None)
+            self._aggrMembTimes.pop(src, None)
+        return expired
+
+    async def flushAggregation(self, now=None, force=False):
+        """Flush pending aggregated report payloads, chunked to MTU.
+
+        Flush triggers: ``force``, total size above one aggregation
+        packet, or (enhanced only) the oldest payload has waited
+        ``aggregation_flush_s`` -- the timer flush the original lacked,
+        which could withhold deltas indefinitely. Returns the packets
+        sent (empty list when nothing was due).
+        """
+        if not self.cachedReports:
+            self._expireAggrMembers(now)
+            return []
+        now = time.time() if now is None else now
+        capacity = ct.MTU - (ct.DFLT_HDR_LEN + ct.AGGR_HDR_LEN)
+        total = sum(len(pl) for pl in self.cachedReports)
+        due = (force or total > capacity
+               or aggregation_flush_due(self._cachedReportTimes, now,
+                                        self.config))
+        if not due:
+            return []
+        chunks, chunk, chunk_len = [], [], 0
+        for pl in self.cachedReports:
+            if chunk and chunk_len + len(pl) > capacity:
+                chunks.append(chunk)
+                chunk, chunk_len = [], 0
+            chunk.append(pl)
+            chunk_len += len(pl)
+        if chunk:
+            chunks.append(chunk)
+        self.cachedReports = []
+        self._cachedReportTimes = []
+        packets = []
+        for chunk in chunks:
+            aggrP = AggrPacket.createAggrPacket(
+                net=self.myNet, src=self.myAddress, dst=self.sinkAddress,
+                type=ct.REPORT, aggr=chunk)
+            packets.append(aggrP)
+            await self.runFlowMatch(aggrP)
+        self._expireAggrMembers(now)
+        return packets
+
     async def rxReport(self, packet:ReportPacket):
         """handle received REPORT packets.
 
@@ -1182,45 +1374,33 @@ class Node:
         """
         if self.isSink:
             return await self.controllerTx(packet)
-            # '''
+        now = time.time()
         if self.isAggr:
             # aggregate non-redundant network view
             src_id = f'{packet.getNet()}.{packet.getSrc()}'
+            # TTL expiry first: a stale delta base forces a full report.
+            self._expireAggrMembers(now)
             if self.aggrMembs.get(src_id):
                 pl = await packet.getAggrPayload(self.aggrMembs[src_id])
                 if pl:
                     self.cachedReports.append(pl)
+                    self._cachedReportTimes.append(now)
                 self.aggrMembs[src_id] = packet.toByteArray()
+                self._aggrMembTimes[src_id] = now
             else:
-                #save a copy of the packet to be used next time receiving packet from same src
-                #TODO configure aggr head to be secure as it should have access to parse the packet
+                # first (or TTL-expired) report from this source: keep a
+                # copy as the delta base and forward it in full
                 self.aggrMembs[src_id] = packet.toByteArray()
-                # packet.setDst(self.sinkAddress)
-                # packet.setNxh(await self.getNextHopVsSink())
+                self._aggrMembTimes[src_id] = now
                 await self.runFlowMatch(packet)
-            #cache x report packets
-            #create aggregation packet
-            cachesize = sum([len(pl) for pl in self.cachedReports])
-            if cachesize:
-                if cachesize > (ct.MTU - (ct.DFLT_HDR_LEN + ct.AGGR_HDR_LEN)):
-                    aggrP = AggrPacket.createAggrPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, type=ct.REPORT, aggr=self.cachedReports[:-1])
-                    del self.cachedReports[:-1]
-                    #forward the aggregated packet to the nearest sink
-                    await self.runFlowMatch(aggrP)
-        else:           
-            cachesize = sum([len(pl) for pl in self.cachedReports])
-            if cachesize:
-                if cachesize > (ct.MTU - (ct.DFLT_HDR_LEN + ct.AGGR_HDR_LEN)):
-                    aggrP1 = AggrPacket.createAggrPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, type=ct.REPORT, aggr=self.cachedReports[:-1])
-                    aggrP2 = AggrPacket.createAggrPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, type=ct.REPORT, aggr=[self.cachedReports[-1]])
-                    await self.runFlowMatch(aggrP1)
-                    await self.runFlowMatch(aggrP2)
-                else:
-                    aggrP = AggrPacket.createAggrPacket(net=self.myNet, src=self.myAddress, dst=self.sinkAddress, type=ct.REPORT, aggr=self.cachedReports)
-                    await self.runFlowMatch(aggrP)
-                self.cachedReports = []
+            # size-threshold flush, plus timer flush in enhanced mode
+            await self.flushAggregation(now=now)
+        else:
+            # no longer aggregating: flush anything pending, then forward
+            if self.cachedReports:
+                await self.flushAggregation(now=now, force=True)
                 self.aggrMembs = {}
-            #forward the aggregated packet to the next sink/sub_sink
+                self._aggrMembTimes = {}
             await self.runFlowMatch(packet)
 
     async def rxAggr(self, packet:AggrPacket):
@@ -1559,7 +1739,7 @@ class FlowTable(dict):
 
 class Mote(Node):
     """Wireless Mote"""
-    def __init__(self, net:int, addr:Addr, portSeq:int, batt:int=None, pos:tuple=None, target:str=None, topo=None, ctrl=None, cls=None):
+    def __init__(self, net:int, addr:Addr, portSeq:int, batt:int=None, pos:tuple=None, target:str=None, topo=None, ctrl=None, cls=None, config=None):
         """create a wireless mote
 
         Args:
@@ -1572,7 +1752,7 @@ class Mote(Node):
             cls (_type_, optional): sensor device attached to wireless node. Defaults to None.
         """
         self.id = f'{net}.{addr}'
-        super().__init__(net, addr, portSeq, Dischargable(batt), pos, topo, ctrl, cls)
+        super().__init__(net, addr, portSeq, Dischargable(batt, config=get_config(config)), pos, topo, ctrl, cls, config=config)
         # Mote's tx and rx Queues
         self.aggrMembs = {}     
 
@@ -1614,7 +1794,7 @@ class Mote(Node):
 class Sink(Node):
     """Sink/Gateway Node 
     a node that communicate directly with the controller"""
-    def __init__(self, net:int, addr:Addr, portSeq:int, dpid:str, pos:tuple=None, topo=None, ctrl=None):
+    def __init__(self, net:int, addr:Addr, portSeq:int, dpid:str, pos:tuple=None, topo=None, ctrl=None, config=None):
         """create a wireless mote
 
         Args:
@@ -1627,7 +1807,7 @@ class Sink(Node):
         """
         
         self.id = f'{net}.{addr}'
-        super().__init__(net, addr, portSeq, Chargable(), pos, topo, ctrl)
+        super().__init__(net, addr, portSeq, Chargable(config=get_config(config)), pos, topo, ctrl, config=config)
         # Sinks tx and rx Queues (assume the sink has unlimited queue for sending/receiving packets)
         self.dpid = dpid
         self.addrController = ctrl

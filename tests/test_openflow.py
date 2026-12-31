@@ -39,11 +39,11 @@ def test_entry_bytes_roundtrip():
     assert e2.getWindows()[0].getRhs() == 42
 
 
-def test_wildcard_key_does_not_match_longer_address():
-    key = Entry.getEntryWCKey(_dst_entry(5))
-    assert re.fullmatch(key, Entry.getPacketWCKey(src=1, dst=5, typ=0))
-    assert not re.fullmatch(key, Entry.getPacketWCKey(src=1, dst=50, typ=0))
-    assert not re.fullmatch(key, Entry.getPacketWCKey(src=1, dst=15, typ=0))
+def test_exact_flow_key_does_not_match_longer_address():
+    key = Entry.getEntryExactKey(_dst_entry(5))
+    assert re.match(key, "src:1dst:5typ:0")
+    assert not re.match(key, "src:1dst:50typ:0")
+    assert not re.match(key, "src:1dst:15typ:0")
 
 
 def test_request_split_and_merge():
