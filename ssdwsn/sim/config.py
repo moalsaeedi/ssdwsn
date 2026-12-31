@@ -53,8 +53,10 @@ class TopologyConfig:
 @dataclass
 class RadioConfig:
     """IEEE 802.15.4 2.4 GHz O-QPSK PHY (CC2420-like)."""
-    #: friis | log_distance | log_normal_shadowing | two_ray_ground | itu_indoor
+    #: friis | log_distance | log_normal_shadowing | two_ray_ground | itu_indoor | unit_disk
     propagation: str = "log_normal_shadowing"
+    #: range of the unit_disk model (m): full power inside, nothing outside
+    unit_disk_range_m: float = 100.0
     frequency_ghz: float = 2.405
     tx_power_dbm: float = 0.0
     antenna_gain_dbi: float = 0.0
@@ -79,6 +81,10 @@ class RadioConfig:
     #: 802.15.4 MAC header + FCS added to every SDN-WISE packet
     mac_overhead_bytes: int = 11
     ack_bytes: int = 5
+    #: reception error model: "chunked" (SINR evaluated on every interval of
+    #: constant interference, as ns-3 lr-wpan) or "max" (one SINR with the
+    #: maximum interference seen during the frame: pessimistic, faster)
+    reception_model: str = "chunked"
     #: co-channel rejection (dB): a frame is lost when its power is less than this
     #: much above the strongest overlapping interference (CC2420 datasheet: 3 dB).
     #: The DSSS BER curve alone treats interference like white noise and would
@@ -100,6 +106,12 @@ class MacConfig:
     cca_duration_s: float = 128e-6
     turnaround_s: float = 192e-6
     ack_wait_s: float = 864e-6
+    #: inter-frame spacing after every frame a node sends (or after the ACK of
+    #: an acknowledged frame): SIFS for PSDUs <= max_sifs_frame_bytes, else LIFS
+    use_ifs: bool = True
+    sifs_s: float = 192e-6
+    lifs_s: float = 640e-6
+    max_sifs_frame_bytes: int = 18
     use_acks: bool = True
     queue_size: int = 100
 
@@ -131,8 +143,24 @@ class ProtocolConfig:
     net_id: int = 1
     beacon_interval: float = 5.0
     report_interval: float = 5.0
-    #: +/- uniform jitter fraction applied to periodic beacons/reports/data
+    #: +/- uniform jitter fraction applied to every beacon/report period
     jitter: float = 0.1
+    #: phase of the first beacon/report: "random" (uniform over one period per
+    #: node) or "sync" (every node fires at the same instant, as the legacy
+    #: SSDWSN timers do; combine with jitter=0 to keep them aligned)
+    timer_phase: str = "random"
+    #: time of the first beacon / report (s); None = protocol default
+    #: (beacons within the first period, reports after the first beacon round)
+    #: "broadcast" (one frame, no ACK) or "fanout": one acknowledged unicast
+    #: copy per known neighbour that is not closer to the sink, as the SSDWSN
+    #: emulator does (a node without neighbours still broadcasts)
+    beacon_mode: str = "broadcast"
+    #: fixed BFS (min-hop) parents computed from the true link graph at start
+    #: instead of beacon-driven parent selection (isolates MAC/PHY effects,
+    #: matches static-route reference set-ups such as the ns-3 cross-check)
+    static_routes: bool = False
+    beacon_start: Optional[float] = None
+    report_start: Optional[float] = None
     #: neighbour entries expire if no beacon was heard for this many beacon intervals
     neighbor_timeout_beacons: float = 3.5
     #: neighbours below this RSSI (dBm) are not used as parents / reported
@@ -248,6 +276,12 @@ class SimConfig:
             errors.append("traffic.model must be periodic, poisson, burst or none")
         if self.traffic.destination not in ("sink", "random", "target"):
             errors.append("traffic.destination must be sink, random or target")
+        if self.protocol.beacon_mode not in ("broadcast", "fanout"):
+            errors.append("protocol.beacon_mode must be broadcast or fanout")
+        if self.protocol.timer_phase not in ("random", "sync"):
+            errors.append("protocol.timer_phase must be random or sync")
+        if self.radio.reception_model not in ("chunked", "max"):
+            errors.append("radio.reception_model must be chunked or max")
         if not 0 < self.energy.listen_duty_cycle <= 1:
             errors.append("energy.listen_duty_cycle must be in (0, 1]")
         if self.traffic.interval <= 0:

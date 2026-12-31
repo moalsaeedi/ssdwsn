@@ -1,16 +1,26 @@
 """Shared wireless medium with SINR-based reception and interference.
 
-Every transmission adds its received power to all nodes that can sense it.
-A receiver that is idle locks onto the first frame above its sensitivity; the
-frame is decoded at the end with probability ``1 - PER(SINR)`` where the
-interference term is the *maximum* aggregate interference power observed during
-the frame (a conservative but standard approximation).  Hidden terminals,
-collisions, half-duplex operation and fading therefore emerge from the model
-instead of being configured as fixed loss rates.
+Every transmission adds its received power to all nodes that can sense it.  A
+receiver whose radio is on and idle locks onto the first frame above its
+sensitivity.  The frame is decoded at its end with a probability given by the
+IEEE 802.15.4 O-QPSK bit error rate:
+
+* ``reception_model = "chunked"`` (default, as ns-3 lr-wpan): the SINR is
+  evaluated on every interval of constant interference and the success
+  probability is the product over intervals of ``(1 - BER(SINR_k)) ** bits_k``;
+* ``"max"``: one SINR computed with the maximum interference seen during the
+  frame (pessimistic).
+
+A frame whose signal-to-interference ratio falls below the co-channel rejection
+threshold is lost regardless of the BER curve.  Hidden terminals, collisions,
+half-duplex operation and fading therefore emerge from the model instead of
+being configured as fixed loss rates.
 """
 
+import math
+
 from ssdwsn.sim.energy import LISTEN, RX, TX
-from ssdwsn.sim.radio import airtime, dbm_to_mw, mw_to_dbm, packet_error_rate
+from ssdwsn.sim.radio import airtime, ber, dbm_to_mw, mw_to_dbm, packet_error_rate
 
 BROADCAST = -1
 
@@ -32,14 +42,53 @@ class Frame:
 
 
 class _Reception:
-    __slots__ = ("tx", "power_dbm", "power_mw", "max_interf_mw", "aborted")
+    """A frame a receiver is locked onto.
 
-    def __init__(self, tx, power_dbm):
+    Interference is tracked piecewise: every time the aggregate interference at
+    the receiver changes, the interval that just ended is closed and its
+    contribution ``bits * ln(1 - BER(SINR))`` is added to ``log_ok``.
+    """
+
+    __slots__ = ("tx", "power_dbm", "power_mw", "max_interf_mw", "aborted",
+                 "cur_interf_mw", "seg_start", "log_ok", "chunked")
+
+    def __init__(self, tx, power_dbm, now, interf_mw, chunked):
         self.tx = tx
         self.power_dbm = power_dbm
         self.power_mw = dbm_to_mw(power_dbm)
-        self.max_interf_mw = 0.0
+        interf_mw = max(0.0, interf_mw)
+        self.max_interf_mw = interf_mw
+        self.cur_interf_mw = interf_mw
+        self.seg_start = now
+        self.log_ok = 0.0
+        self.chunked = chunked
         self.aborted = False
+
+    def interference_changed(self, now, interf_mw, ch):
+        interf_mw = max(0.0, interf_mw)
+        if interf_mw > self.max_interf_mw:
+            self.max_interf_mw = interf_mw
+        if self.chunked:
+            self._close(now, ch)
+        self.cur_interf_mw = interf_mw
+
+    def _close(self, now, ch):
+        dur = now - self.seg_start
+        if dur > 0.0:
+            sinr_db = self.power_dbm - mw_to_dbm(ch.noise_mw + self.cur_interf_mw)
+            b = ber(sinr_db)
+            if b > 0.0:
+                self.log_ok += dur * ch.payload_bit_rate(self.tx.frame) * math.log1p(-b) \
+                    if b < 0.5 else -math.inf
+        self.seg_start = now
+
+    def success_probability(self, now, ch):
+        frame = self.tx.frame
+        if self.max_interf_mw <= 0.0 or not self.chunked:
+            sinr_db = self.power_dbm - mw_to_dbm(ch.noise_mw + self.max_interf_mw)
+            return 1.0 - packet_error_rate(sinr_db, frame.nbytes)
+        self._close(now, ch)
+        return math.exp(self.log_ok) if self.log_ok > -700 else 0.0
 
 
 class _Transmission:
@@ -61,6 +110,10 @@ class Channel:
         self.noise_mw = dbm_to_mw(radio_cfg.noise_floor_dbm)
         self.sensitivity = radio_cfg.rx_sensitivity_dbm
         self.ccr_db = radio_cfg.co_channel_rejection_db
+        self.chunked = radio_cfg.reception_model == "chunked"
+        # error-model bits are the PSDU bits (as packet_error_rate), spread over
+        # the whole airtime including the PHY header
+        self._psdu_fraction = {}
         self.nodes = []                 # set by the network
         n = links.n
         self.signal_mw = [0.0] * n      # aggregate power sensed by each node
@@ -68,6 +121,12 @@ class Channel:
         self.locked = [None] * n        # node -> _Reception
         self.transmitting = [None] * n  # node -> _Transmission
         self._rng = sim.rng("channel")
+
+    def payload_bit_rate(self, frame):
+        f = self._psdu_fraction.get(frame.nbytes)
+        if f is None:
+            f = self._psdu_fraction[frame.nbytes] = frame.nbytes / float(frame.nbytes + self.cfg.phy_header_bytes)
+        return self.cfg.bitrate_bps * f
 
     # ------------------------------------------------------------------
     def sensed_dbm(self, j):
@@ -103,23 +162,20 @@ class Channel:
             self.active[j][tx] = p_mw
             self.signal_mw[j] += p_mw
             rec = self.locked[j]
+            now = self.sim.now
             if rec is None:
-                if self.transmitting[j] is None and p_dbm >= self.sensitivity:
-                    rec = _Reception(tx, p_dbm)
-                    rec.max_interf_mw = max(0.0, self.signal_mw[j] - p_mw)
+                if self.transmitting[j] is None and p_dbm >= self.sensitivity and nj.radio_on:
+                    rec = _Reception(tx, p_dbm, now, self.signal_mw[j] - p_mw, self.chunked)
                     self.locked[j] = rec
-                    nj.energy.set_state(RX, self.sim.now)
+                    nj.energy.set_state(RX, now)
             else:
-                interf = self.signal_mw[j] - rec.power_mw
-                if interf > rec.max_interf_mw:
-                    rec.max_interf_mw = interf
+                rec.interference_changed(now, self.signal_mw[j] - rec.power_mw, self)
                 if self.cfg.capture and p_mw > 10 * rec.power_mw and p_dbm >= self.sensitivity:
                     # strong late frame captures the receiver
                     rec.aborted = True
                     if rec.tx.frame.dst in (j, BROADCAST):
                         self.stats.on_collision(rec.tx.frame, j)
-                    rec = _Reception(tx, p_dbm)
-                    rec.max_interf_mw = max(0.0, self.signal_mw[j] - p_mw)
+                    rec = _Reception(tx, p_dbm, now, self.signal_mw[j] - p_mw, self.chunked)
                     self.locked[j] = rec
         self.sim.schedule(dur, self._end, tx)
         return dur
@@ -139,6 +195,10 @@ class Channel:
             if self.signal_mw[j] < 1e-15:
                 self.signal_mw[j] = 0.0
             rec = self.locked[j]
+            if rec is not None and rec.tx is not tx:
+                # an interferer of j's current reception ended
+                rec.interference_changed(now, self.signal_mw[j] - rec.power_mw, self)
+                continue
             if rec is not None and rec.tx is tx:
                 self.locked[j] = None
                 nj = self.nodes[j]
@@ -153,9 +213,8 @@ class Channel:
                     if frame.dst == j or frame.dst == BROADCAST:
                         self.stats.on_collision(frame, j)
                     continue
-                sinr_db = rec.power_dbm - mw_to_dbm(self.noise_mw + rec.max_interf_mw)
-                per = packet_error_rate(sinr_db, frame.nbytes)
-                if per > 0.0 and self._rng.random() < per:
+                p_ok = rec.success_probability(now, self)
+                if p_ok < 1.0 and self._rng.random() >= p_ok:
                     # only losses at the intended receiver(s) are counted
                     if frame.dst == j or frame.dst == BROADCAST:
                         if rec.max_interf_mw > self.noise_mw:

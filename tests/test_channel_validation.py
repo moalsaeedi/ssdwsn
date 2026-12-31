@@ -42,6 +42,7 @@ class _Node:
     def __init__(self):
         self.alive = True
         self.overhears = False
+        self.radio_on = True
         self.energy = EnergyModel(EnergyConfig(), 100.0)
         self.mac = _Mac()
 
@@ -61,6 +62,7 @@ class _Stats:
 
 
 def _setup(power, seed=1, **radio):
+    radio.setdefault("co_channel_rejection_db", 3.0)
     sim = Simulator(seed)
     cfg = RadioConfig(rx_sensitivity_dbm=-110, noise_floor_dbm=-100, **radio)
     stats = _Stats()
@@ -112,3 +114,32 @@ def test_half_duplex_sender_cannot_receive():
     sim.schedule_at(0.0003, ch.transmit, Frame(1, 0, "data", None, 50))
     sim.run(1)
     assert ch.nodes[0].mac.received == [] and ch.nodes[1].mac.received == []
+
+
+def _partial_overlap_success(model, n=3000):
+    """Frame at SNR 10 dB; a weak interferer (SINR -0.6 dB) overlaps 10 % of it."""
+    nbytes = 61
+    power = [{1: -90.0, 2: None}, {0: -90.0, 2: -89.5}, {1: -89.5, 0: None}]
+    sim, ch, stats, cfg = _setup(power, seed=9, reception_model=model, co_channel_rejection_db=None)
+    dur = airtime(nbytes, cfg)
+    small = 5
+    small_dur = airtime(small, cfg)
+    for k in range(n):
+        t0 = k * 3 * dur
+        sim.schedule_at(t0, ch.transmit, Frame(0, 1, "data", None, nbytes))
+        sim.schedule_at(t0 + dur - small_dur * 1.0001, ch.transmit, Frame(2, BROADCAST, "data", None, small))
+    sim.run(n * 3 * dur + 1)
+    return len([f for f in ch.nodes[1].mac.received if f.src == 0]) / n, cfg, dur, small_dur
+
+
+def test_chunked_sinr_only_penalises_the_overlapping_part():
+    got_c, cfg, dur, small_dur = _partial_overlap_success("chunked")
+    got_m, *_ = _partial_overlap_success("max")
+    sinr = -90.0 - (10 * math.log10(10 ** (-10.0) + 10 ** (-8.95)))
+    bits_per_s = cfg.bitrate_bps * 61 / (61 + cfg.phy_header_bytes)
+    from ssdwsn.sim.radio import ber
+    expect_c = (1 - ber(sinr)) ** (bits_per_s * small_dur * 1.0001) * (1 - packet_error_rate(10.0, 61))
+    expect_m = 1 - packet_error_rate(sinr, 61)
+    assert abs(got_c - expect_c) < 0.03, (got_c, expect_c)
+    assert abs(got_m - expect_m) < 0.03, (got_m, expect_m)
+    assert got_c > got_m + 0.1
