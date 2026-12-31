@@ -27,7 +27,7 @@ import shutil
 import subprocess
 
 from ssdwsn.sim.config import SimConfig
-from ssdwsn.sim.experiment import load_plugins, paired_comparison, run_experiment
+from ssdwsn.sim.experiment import load_plugins, paired_comparison, run_experiment, variants
 from ssdwsn.sim.network import Network
 from ssdwsn.sim.trace import Tracer
 
@@ -209,21 +209,23 @@ def _scenario_log(net, deaths):
 
 
 def record(cfg, controller=None, seed=None, plugins=None, sample_interval=0.5, experiment=False,
-           jobs=1, progress=None, command=None):
+           jobs=1, progress=None, command=None, node=None):
     """Run ``cfg`` once and return the replay data (a JSON-serialisable dict).
 
-    ``experiment=True`` also runs the scenario's controllers x seeds (with
-    ``jobs`` processes) and adds the result table shown at the end.
+    ``node`` is the node class (default: the scenario's first).
+    ``experiment=True`` also runs the scenario's controllers x node classes x
+    seeds (with ``jobs`` processes) and adds the result table shown at the end.
     """
     if not isinstance(cfg, SimConfig):
         cfg = SimConfig.from_dict(cfg)
     cfg.validate()
     load_plugins(plugins)
     controller = controller or cfg.controllers[0]
+    node = node or cfg.nodes[0]
     if seed is None:
         seed = cfg.seeds[0] if cfg.seeds else cfg.seed
     buf = io.StringIO()
-    net = Network(cfg, controller, seed=seed, trace=Tracer(buf, kinds=TRACE_KINDS))
+    net = Network(cfg, controller, seed=seed, node_class=node, trace=Tracer(buf, kinds=TRACE_KINDS))
     rec = _Recorder(net, sample_interval)
     summary = net.run()
 
@@ -260,6 +262,8 @@ def record(cfg, controller=None, seed=None, plugins=None, sample_interval=0.5, e
         "description": cfg.description,
         "controller": controller,
         "controller_params": cfg.controller_params.get(controller, {}),
+        "node": node,
+        "node_params": cfg.node_params.get(node, {}),
         "seed": seed,
         "sim_time": float(cfg.sim_time),
         "warmup": float(cfg.warmup),
@@ -280,23 +284,44 @@ def record(cfg, controller=None, seed=None, plugins=None, sample_interval=0.5, e
 
 
 def experiment_table(cfg, controllers=None, seeds=None, plugins=None, jobs=1, progress=None,
-                     metrics=EXPERIMENT_METRICS):
-    """Mean ± 95% CI per controller and the paired difference against the first one."""
+                     metrics=EXPERIMENT_METRICS, nodes=None):
+    """Mean ± 95% CI per variant (controller x node class) and the paired
+    difference against the first one."""
     controllers = list(controllers or cfg.controllers)
+    nodes = list(nodes or cfg.nodes)
     seeds = list(seeds or cfg.seeds)
+    arms = variants(controllers, nodes)
+    names = [v for v, _, _ in arms]
     runs, stats = run_experiment(cfg, controllers, seeds, jobs=jobs, plugins=plugins, keep_series=False,
-                                 progress=progress)
-    metrics = [m for m in metrics if m in stats[controllers[0]]]
-    table = {c: {m: [stats[c][m]["mean"], stats[c][m]["ci95"]] for m in metrics} for c in controllers}
+                                 progress=progress, nodes=nodes)
+    metrics = [m for m in metrics if m in stats[names[0]]]
+    table = {v: {m: [stats[v][m]["mean"], stats[v][m]["ci95"]] for m in metrics} for v in names}
     paired = {}
-    if len(controllers) > 1:
+    if len(names) > 1:
         for m in metrics:
-            paired[m] = {c: [v["mean_diff"], v["ci95"], bool(v["significant"])]
-                         for c, v in paired_comparison(runs, controllers[0], m).items()}
-    labels = {c: c + (" + repair" if cfg.controller_params.get(c, {}).get("repair_paths") else "")
-              for c in controllers}
-    return _clean({"controllers": controllers, "labels": labels, "seeds": seeds, "metrics": metrics,
-                   "table": table, "paired": paired})
+            paired[m] = {v: [d["mean_diff"], d["ci95"], bool(d["significant"])]
+                         for v, d in paired_comparison(runs, names[0], m).items()}
+
+    def ctrl_label(c):
+        return c + (" + repair" if cfg.controller_params.get(c, {}).get("repair_paths") else "")
+    labels = {}
+    for v, c, n in arms:
+        if len(nodes) == 1:
+            labels[v] = ctrl_label(c)
+        elif len(controllers) == 1:
+            labels[v] = n
+        else:
+            labels[v] = "%s / %s" % (ctrl_label(c), n)
+    if len(nodes) == 1:
+        unit = ["controller", "controllers"]
+    elif len(controllers) == 1:
+        unit = ["node class", "node classes"]
+    else:
+        unit = ["variant", "variants"]
+    # "controllers" holds the variant names (the columns), as in format 1
+    return _clean({"controllers": names, "labels": labels, "seeds": seeds, "metrics": metrics,
+                   "table": table, "paired": paired, "unit": unit,
+                   "arms": {v: [c, n] for v, c, n in arms}})
 
 
 def write_json(data, path):
@@ -314,7 +339,10 @@ def write_html(data, path):
     marker = "/*REPLAY_DATA*/"
     if marker not in page:
         raise RuntimeError("replay viewer template is missing %s" % marker)
-    title = "ssdwsn.sim replay: %s, %s, seed %s" % (data["scenario"], data["controller"], data["seed"])
+    arm = data["controller"]
+    if data.get("node", "sdn-wise") != "sdn-wise":
+        arm += " / " + data["node"]
+    title = "ssdwsn.sim replay: %s, %s, seed %s" % (data["scenario"], arm, data["seed"])
     page = page.replace(marker, "window.REPLAY = " + blob + ";", 1)
     page = page.replace("<title>ssdwsn.sim replay</title>",
                         "<title>%s</title>" % title.replace("&", "&amp;").replace("<", "&lt;"), 1)

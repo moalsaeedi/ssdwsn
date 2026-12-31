@@ -6,6 +6,8 @@
                               --plugin examples/my_controller.py --seeds 1 2 3 4 5 -j 4 -o results/exp1
     python -m ssdwsn.sim run  --set topology.nodes=100 --set traffic.interval=2
     python -m ssdwsn.sim run  -c scenario.json --trace traces/      # JSONL packet traces
+    python -m ssdwsn.sim run  -c scenario.json --controllers link-quality --nodes sdn-wise my-node \
+                              --plugin examples/my_node.py           # compare node classes
     python -m ssdwsn.sim sweep -c scenario.json --param traffic.interval --values 1 2 5 10 \
                                --controllers shortest-path link-quality -j 8 -o sweep.csv
     python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json --controller link-quality \
@@ -23,7 +25,10 @@ import sys
 from ssdwsn.sim.config import SimConfig, set_path
 from ssdwsn.sim.controller import CONTROLLERS
 from ssdwsn.sim.experiment import (fmt_ci, format_table, load_plugins, paired_comparison, row_decimals,
-                                   run_experiment, run_sweep, write_sweep_csv)
+                                   run_experiment, run_sweep, variants, write_sweep_csv)
+from ssdwsn.sim.node import NODES
+
+PLUGIN_HELP = "module or .py file registering controllers or node classes"
 
 
 def _summary_line(doc):
@@ -45,16 +50,18 @@ def main(argv=None):
                                  description="Deterministic discrete-event SD-WSN simulator")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    ls = sub.add_parser("list", help="list registered controllers")
-    ls.add_argument("--plugin", action="append", default=[], help="module or .py file registering controllers")
+    ls = sub.add_parser("list", help="list registered controllers and node classes")
+    ls.add_argument("--plugin", action="append", default=[], help=PLUGIN_HELP)
 
     run = sub.add_parser("run", help="run an experiment (controllers x seeds)")
     run.add_argument("-c", "--config", help="scenario JSON file")
     run.add_argument("--controllers", nargs="+", help="controllers to compare (first = baseline)")
+    run.add_argument("--nodes", nargs="+", metavar="NODE_CLASS",
+                     help="node classes (data planes) to compare (first = baseline; default: the scenario's)")
     run.add_argument("--seeds", nargs="+", type=int, help="seeds")
     run.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                      help="override a config value, e.g. --set traffic.interval=2")
-    run.add_argument("--plugin", action="append", default=[], help="module or .py file registering controllers")
+    run.add_argument("--plugin", action="append", default=[], help=PLUGIN_HELP)
     run.add_argument("-j", "--jobs", type=int, default=1, help="parallel processes")
     run.add_argument("-o", "--out", help="output directory (csv/json results)")
     run.add_argument("--metrics", nargs="+", help="metrics to print")
@@ -66,9 +73,10 @@ def main(argv=None):
     sw.add_argument("--param", required=True, help="dotted configuration key, e.g. traffic.interval")
     sw.add_argument("--values", nargs="+", required=True, help="values (JSON literals)")
     sw.add_argument("--controllers", nargs="+", help="controllers to compare")
+    sw.add_argument("--nodes", nargs="+", metavar="NODE_CLASS", help="node classes to compare")
     sw.add_argument("--seeds", nargs="+", type=int, help="seeds")
     sw.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value")
-    sw.add_argument("--plugin", action="append", default=[], help="module or .py file registering controllers")
+    sw.add_argument("--plugin", action="append", default=[], help=PLUGIN_HELP)
     sw.add_argument("-j", "--jobs", type=int, default=1, help="parallel processes")
     sw.add_argument("-o", "--out", help="CSV file (long format) for the results")
     sw.add_argument("--metrics", nargs="+", default=["pdr", "delay_mean_ms", "energy_mean_j"],
@@ -76,9 +84,10 @@ def main(argv=None):
     rp = sub.add_parser("replay", help="visual replay of one run: interactive HTML player, optional MP4")
     rp.add_argument("-c", "--config", help="scenario JSON file")
     rp.add_argument("--controller", help="controller to replay (default: the scenario's first)")
+    rp.add_argument("--node", metavar="NODE_CLASS", help="node class to replay (default: the scenario's first)")
     rp.add_argument("--seed", type=int, help="seed to replay (default: the scenario's first)")
     rp.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value")
-    rp.add_argument("--plugin", action="append", default=[], help="module or .py file registering controllers")
+    rp.add_argument("--plugin", action="append", default=[], help=PLUGIN_HELP)
     rp.add_argument("-o", "--out", help="HTML file (default: <scenario>_<controller>_seed<seed>.html)")
     rp.add_argument("--json", metavar="FILE", help="also save the replay data as JSON")
     rp.add_argument("--video", metavar="MP4", help="also render an MP4 (needs the playwright package and ffmpeg)")
@@ -89,16 +98,20 @@ def main(argv=None):
     rp.add_argument("--experiment", action="store_true",
                     help="also run controllers x seeds and add the result table")
     rp.add_argument("--controllers", nargs="+", help="controllers for --experiment (default: the scenario's)")
+    rp.add_argument("--nodes", nargs="+", metavar="NODE_CLASS",
+                    help="node classes for --experiment (default: the scenario's)")
     rp.add_argument("--seeds", nargs="+", type=int, help="seeds for --experiment (default: the scenario's)")
     rp.add_argument("-j", "--jobs", type=int, default=1, help="parallel processes for --experiment")
     args = ap.parse_args(argv)
 
     if args.cmd == "list":
         load_plugins(args.plugin)
-        width = max(60, shutil.get_terminal_size((120, 24)).columns - 20)
-        for name in sorted(CONTROLLERS):
-            line = _summary_line(CONTROLLERS[name].__doc__)
-            print("%-18s %s" % (name, line if len(line) <= width else line[:width - 1].rstrip() + "…"))
+        width = max(60, shutil.get_terminal_size((120, 24)).columns - 22)
+        for title, registry in (("controllers", CONTROLLERS), ("node classes (data plane)", NODES)):
+            print("%s%s:" % ("" if registry is CONTROLLERS else "\n", title))
+            for name in sorted(registry):
+                line = _summary_line(registry[name].__doc__)
+                print("  %-18s %s" % (name, line if len(line) <= width else line[:width - 1].rstrip() + "…"))
         return 0
 
     cfg = SimConfig.from_json(args.config) if args.config else SimConfig()
@@ -112,18 +125,24 @@ def main(argv=None):
             ap.error(e.args[0])
     cfg.validate()
     load_plugins(args.plugin)
-    problem = _check_controller_params(cfg)
+    if args.cmd == "replay":
+        controllers = [args.controller or cfg.controllers[0]] + (args.controllers or cfg.controllers)
+        nodes = [args.node or cfg.nodes[0]] + (args.nodes or cfg.nodes)
+    else:
+        controllers = args.controllers or cfg.controllers
+        nodes = args.nodes or cfg.nodes
+    problem = _check_names(controllers, nodes) or _check_params(cfg)
     if problem:
         ap.error(problem)
 
     def progress(i, n, s):
         print("[%d/%d] %-18s seed=%-4s pdr=%.3f delay=%.1fms energy=%.3fJ (%.1fs)"
-              % (i, n, s["controller"], s["seed"], s["pdr"], s["delay_mean_ms"],
+              % (i, n, s.get("variant") or s["controller"], s["seed"], s["pdr"], s["delay_mean_ms"],
                  s["energy_mean_j"], s.get("wall_time_s", math.nan)), file=sys.stderr)
 
     if args.cmd == "replay":
         return _replay(args, cfg, progress)
-    controllers = args.controllers or cfg.controllers
+    names = [v for v, _, _ in variants(controllers, nodes)]
     if args.cmd == "sweep":
         values = [_parse_value(v) for v in args.values]
         trial = copy.deepcopy(cfg)
@@ -131,17 +150,17 @@ def main(argv=None):
             set_path(trial, args.param, values[0])
         except KeyError:
             ap.error("unknown configuration key %r" % args.param)
-        problem = _check_controller_params(trial)
+        problem = _check_params(trial)
         if problem:
             ap.error(problem)
         results = run_sweep(cfg, args.param, values, controllers, args.seeds, jobs=args.jobs,
-                            plugins=args.plugin, progress=progress)
+                            plugins=args.plugin, progress=progress, nodes=nodes)
         for m in args.metrics:
             print("\n%s vs %s" % (m, args.param))
-            print("%-12s " % args.param + " ".join("%-24s" % c for c in controllers))
+            print("%-12s " % args.param + " ".join("%-24s" % c for c in names))
             for v, _, summary in results:
                 cells = []
-                stats = [summary.get(c, {}).get(m) for c in controllers]
+                stats = [summary.get(c, {}).get(m) for c in names]
                 d = row_decimals((st["mean"], st["ci95"]) for st in stats if st is not None)
                 for st in stats:
                     cells.append("%-24s" % ("n/a" if st is None else fmt_ci(st["mean"], st["ci95"], decimals=d)))
@@ -152,10 +171,12 @@ def main(argv=None):
         return 0
     runs, summary = run_experiment(cfg, controllers, args.seeds, jobs=args.jobs, plugins=args.plugin,
                                    out_dir=args.out, keep_series=not args.no_series, progress=progress,
-                                   trace_dir=args.trace)
+                                   trace_dir=args.trace, nodes=nodes)
+    if len(nodes) == 1 and nodes[0] != "sdn-wise":
+        print("node class: %s" % nodes[0])
     print(format_table(summary, args.metrics))
-    if len(controllers) > 1:
-        base = controllers[0]
+    if len(names) > 1:
+        base = names[0]
         print("\npaired difference vs %s (mean ± 95%% CI over seeds, * = significant):" % base)
         # energy_comm_mean_j, not energy_mean_j: with an always-on radio the total is
         # dominated by idle listening, which does not depend on the controller
@@ -173,16 +194,28 @@ def main(argv=None):
     return 0
 
 
-def _check_controller_params(cfg):
-    """An error message if controller_params names a parameter that a registered
-    controller does not have, else None."""
-    for name, params in sorted(cfg.controller_params.items()):
-        cls = CONTROLLERS.get(name)
-        if cls is None:
-            continue
-        bad = sorted(k for k in params if k.startswith("_") or not hasattr(cls, k))
-        if bad:
-            return "controller %r has no parameter %s" % (name, ", ".join(repr(k) for k in bad))
+def _check_names(controllers, nodes):
+    """An error message if a controller or node class is not registered, else None."""
+    for kind, names, registry in (("controller", controllers, CONTROLLERS), ("node class", nodes, NODES)):
+        for name in names:
+            if name not in registry:
+                return "unknown %s %r (registered: %s; load yours with --plugin)" % (
+                    kind, name, ", ".join(sorted(registry)))
+    return None
+
+
+def _check_params(cfg):
+    """An error message if controller_params or node_params names a parameter
+    that a registered controller or node class does not have, else None."""
+    for kind, params_by_name, registry in (("controller", cfg.controller_params, CONTROLLERS),
+                                           ("node class", cfg.node_params, NODES)):
+        for name, params in sorted(params_by_name.items()):
+            cls = registry.get(name)
+            if cls is None:
+                continue
+            bad = sorted(k for k in params if k.startswith("_") or not hasattr(cls, k))
+            if bad:
+                return "%s %r has no parameter %s" % (kind, name, ", ".join(repr(k) for k in bad))
     return None
 
 
@@ -190,25 +223,29 @@ def _replay(args, cfg, progress):
     from ssdwsn.sim import replay
 
     controller = args.controller or cfg.controllers[0]
-    if controller not in CONTROLLERS:
-        print("unknown controller %r (known: %s)" % (controller, ", ".join(sorted(CONTROLLERS))), file=sys.stderr)
-        return 2
+    node = args.node or cfg.nodes[0]
     seed = args.seed if args.seed is not None else (cfg.seeds[0] if cfg.seeds else cfg.seed)
     cmd = ["python", "-m", "ssdwsn.sim", "replay"]
     if args.config:
         cmd += ["-c", args.config]
-    cmd += ["--controller", controller, "--seed", str(seed)]
+    cmd += ["--controller", controller]
+    if node != "sdn-wise":
+        cmd += ["--node", node]
+    cmd += ["--seed", str(seed)]
     for kv in args.set:
         cmd += ["--set", kv]
-    print("recording %s / %s / seed %d ..." % (cfg.name, controller, seed), file=sys.stderr)
-    data = replay.record(cfg, controller, seed, plugins=args.plugin, command=shlex.join(cmd))
+    for p in args.plugin:
+        cmd += ["--plugin", p]
+    arm = controller if node == "sdn-wise" else "%s+%s" % (controller, node)
+    print("recording %s / %s / seed %d ..." % (cfg.name, arm, seed), file=sys.stderr)
+    data = replay.record(cfg, controller, seed, plugins=args.plugin, command=shlex.join(cmd), node=node)
     s = data["summary"]
     print("run: pdr=%.3f delay=%.1fms, %d frames, %d packets" % (s["pdr"], s["delay_mean_ms"], len(data["tx"]),
                                                                 len(data["gen"])), file=sys.stderr)
     if args.experiment:
         data["experiment"] = replay.experiment_table(cfg, args.controllers, args.seeds, plugins=args.plugin,
-                                                     jobs=args.jobs, progress=progress)
-    out = args.out or "%s_%s_seed%d.html" % (cfg.name, controller, seed)
+                                                     jobs=args.jobs, progress=progress, nodes=args.nodes)
+    out = args.out or "%s_%s_seed%d.html" % (cfg.name, arm, seed)
     replay.write_html(data, out)
     print("player written to %s (open it in a browser)" % out)
     if args.json:

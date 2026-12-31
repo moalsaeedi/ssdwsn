@@ -7,7 +7,7 @@ same result.
 
 <p align="center">
   <a href="media/cli.mp4"><img src="media/cli.gif" width="880" alt="Terminal session: list controllers, run an experiment, record a replay"></a><br>
-  <sub>The command line in 21 seconds (real output, waits shortened): <a href="media/cli.mp4">MP4</a></sub>
+  <sub>The command line in 22 seconds (real output, waits shortened): <a href="media/cli.mp4">MP4</a></sub>
 </p>
 
 ## 1. Install
@@ -35,7 +35,7 @@ The real-time emulator has its own, much heavier requirements: see
 ## 2. Run a first experiment
 
 ```bash
-python -m ssdwsn.sim list                                   # registered controllers
+python -m ssdwsn.sim list                                   # registered controllers and node classes
 python -m ssdwsn.sim run -c examples/scenarios/grid49.json --seeds 1 2 3 -j 3
 ```
 

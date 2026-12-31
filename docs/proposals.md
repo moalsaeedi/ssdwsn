@@ -14,8 +14,8 @@ mechanism or a learning agent) and comparing it fairly with the baselines.
 | `ssdwsn-weighted` | the emulator's link weight (`Graph.addEdge`) with the corrected cost transform |
 | `adaptive-report` | ETX routing plus a control loop that tunes each node's report interval: an example of a parameter-tuning proposal |
 
-`python -m ssdwsn.sim list` prints the controllers that are registered,
-including those loaded with `--plugin`.
+`python -m ssdwsn.sim list` prints the controllers and node classes that are
+registered, including those loaded with `--plugin`.
 
 ## 1. Write the controller
 
@@ -139,11 +139,75 @@ State in your paper:
 
 ## Node-side proposals
 
-The data plane is `ssdwsn.sim.node.SimNode`. For a new parent selection,
-aggregation scheme or passive link estimator, subclass it and override
-methods such as `_select_parent`, `make_report`, `_aggregate` or `on_overhear`
-(with `overhears = True`). Then run
-`Network(cfg, controller, node_class=MyNode)`.
+Some proposals change what the nodes do rather than what the controller
+decides: parent selection, aggregation, link estimation, duty cycling. The
+data plane is `ssdwsn.sim.node.SimNode`, registered as `sdn-wise`. Subclass
+it, override what your proposal changes and register the subclass under a
+name. The tools then treat it as they treat a controller.
+
+```python
+# my_node.py
+from ssdwsn.sim import SimNode, register_node
+
+@register_node("my-node")
+class MyNode(SimNode):
+    margin = 0.5                     # parameters are class attributes
+
+    def _select_parent(self):        # e.g. a new parent selection
+        ...
+```
+
+| override | called when |
+|---|---|
+| `_select_parent()` | the neighbour table changed: choose the parent on the beacon tree |
+| `make_report()` | a REPORT is due: build it |
+| `_aggregate(report)` | an aggregator node merges a report |
+| `on_mac_sent(frame, ok, reason)` | a transmission finished (`frame.retries`, failure reason) |
+| `on_overhear(frame, rssi)` | a frame for another node was heard (needs `overhears = True`) |
+| `_reset_state()` | the node boots or reboots: volatile state goes here |
+
+Compare node classes with `--nodes`, as you compare controllers with
+`--controllers`. The first one is the baseline:
+
+```bash
+python -m ssdwsn.sim run -c examples/scenarios/dynamic_links.json --plugin examples/my_node.py \
+    --controllers link-quality --nodes sdn-wise etx-parent --seeds 1 2 3 4 5 -j 4
+```
+
+`examples/my_node.py` is a complete example. Each node measures how many
+transmissions its frames need on each link (the ETX), picks the parent with
+the lowest hops + ETX, and leaves a failing parent after one failed frame
+instead of three. On `dynamic_links`, where links change and nodes move:
+
+```
+metric          sdn-wise                etx-parent
+pdr             0.711 ± 0.079           0.689 ± 0.099
+report_pdr      0.822 ± 0.035           0.853 ± 0.021
+delay_mean_ms   16.1 ± 5.3              13.8 ± 3.7
+control_frames  6607 ± 2246             5616 ± 346
+
+paired difference vs sdn-wise (mean ± 95% CI over seeds, * = significant):
+  pdr                    etx-parent: -0.022 ± 0.029
+  report_pdr             etx-parent: +0.031 ± 0.016*
+  delay_mean_ms          etx-parent: -2.4 ± 2.6
+  control_frames         etx-parent: -992 ± 2058
+```
+
+The proposal delivers significantly more reports to the controller, which is
+what it targets. Data delivery, delay and control traffic do not change
+significantly. On the static `grid49` and `testbed_faults` it makes no
+significant difference, as expected.
+
+* With several controllers and several node classes, every combination runs,
+  and the columns are named `controller+node`.
+* The scenario keys `"nodes": ["sdn-wise", "my-node"]` and
+  `"node_params": {"my-node": {"margin": 1}}` do the same from a file.
+  `--set node_params.my-node.margin=1` sets a parameter and
+  `sweep --param node_params.my-node.margin` sweeps it. A misspelt
+  parameter is an error, not a silent default.
+* `replay --node my-node` records your data plane, and
+  `replay --experiment --nodes sdn-wise my-node` adds the comparison card.
+* In Python: `Network(cfg, controller, node_class="my-node")`.
 
 ## Learning-based proposals
 

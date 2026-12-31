@@ -31,7 +31,7 @@ packets are byte-compatible.
 git clone https://github.com/moalsaeedi/ssdwsn.git && cd ssdwsn
 pip install -e .                                          # or: export PYTHONPATH=$PWD
 
-python -m ssdwsn.sim list                                 # the registered controllers
+python -m ssdwsn.sim list                                 # registered controllers and node classes
 python -m ssdwsn.sim run -c examples/scenarios/grid49.json --seeds 1 2 3 -j 3
 python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json \
     --controller link-quality --seed 1 -o replay.html     # open replay.html in a browser
@@ -68,7 +68,10 @@ python -m ssdwsn.sim run -c examples/scenarios/testbed_faults.json --plugin my_p
 
 The controller sees only what the nodes report and acts only in-band, through
 CONFIG and OPEN_PATH packets that cost airtime and can be lost, as on real
-hardware. See [docs/proposals.md](docs/proposals.md).
+hardware. A node-side proposal (parent selection, aggregation, link
+estimation) is a `SimNode` subclass registered with `register_node` and
+compared with `--nodes sdn-wise my-node`; `examples/my_node.py` is a worked
+example. See [docs/proposals.md](docs/proposals.md).
 
 ## What is modelled
 

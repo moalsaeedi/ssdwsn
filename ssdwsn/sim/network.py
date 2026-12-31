@@ -9,7 +9,7 @@ from ssdwsn.sim.config import SimConfig
 from ssdwsn.sim.controller import Controller, get_controller
 from ssdwsn.sim.engine import Simulator
 from ssdwsn.sim.metrics import Metrics
-from ssdwsn.sim.node import SimNode
+from ssdwsn.sim.node import SimNode, resolve_node_class
 from ssdwsn.sim.dynamics import LinkDynamics
 from ssdwsn.sim.events import EventScheduler
 from ssdwsn.sim.metrics import PACKET_TYPE_NAMES
@@ -25,7 +25,8 @@ class Network:
     >>> summary = net.run()
     """
 
-    #: data-plane class; subclass SimNode and set this to evaluate node-side proposals
+    #: data-plane class used when ``node_class`` is not given; node-side proposals
+    #: subclass SimNode and register it (ssdwsn.sim.node.register_node)
     node_class = SimNode
 
     def __init__(self, cfg=None, controller="shortest-path", seed=None, topology=None, node_class=None,
@@ -46,8 +47,9 @@ class Network:
                                               self.cfg.dynamics)
         self.channel = Channel(self.sim, self.links, self.cfg.radio, self.metrics)
         e = self.cfg.energy
-        if node_class is not None:
-            self.node_class = node_class
+        # node_class: a registered name (with the scenario's node_params) or a SimNode subclass
+        self.node_class, self.node_name = resolve_node_class(
+            self.node_class if node_class is None else node_class, self.cfg.node_params)
         self.nodes = []
         for i, pos in enumerate(self.topology.positions):
             init = self.topology.energy_j.get(i, e.initial_energy_j) if e.use_topology_energy else e.initial_energy_j
@@ -215,6 +217,7 @@ class Network:
     def summary(self):
         s = self.metrics.summary()
         s["controller"] = self.controller.name
+        s["node"] = self.node_name
         s["seed"] = self.seed
         s["events"] = self.sim.events_processed
         if self.wall_time is not None:

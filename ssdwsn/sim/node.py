@@ -34,6 +34,8 @@ from ssdwsn.util.constants import Constants as ct
 NO_ROUTE = 255
 UPSTREAM_TYPES = (ct.REPORT, ct.REQUEST, ct.AGGR)
 AGGR_CAPACITY = ct.DFLT_PAYLOAD_LEN - ct.AGGR_HDR_LEN
+#: largest PSDU of IEEE 802.15.4 (aMaxPHYPacketSize): MAC header + SDN-WISE packet + FCS
+MAX_PSDU_BYTES = 127
 
 
 def rssi_to_byte(dbm):
@@ -55,6 +57,16 @@ def dst_rule(dst_addr, next_hop_addr, idle_s):
     e.addAction(ForwardUnicastAction(nxtHop=next_hop_addr))
     set_idle(e, idle_s)
     return e
+
+
+def _aggregate_entries(ap):
+    """Number of reports in an AGGR packet (entries are [length][source + report payload])."""
+    payload = bytes(ap.getAggrPayload())
+    i = n = 0
+    while i < len(payload):
+        i += 1 + payload[i]
+        n += 1
+    return n
 
 
 def set_idle(entry, idle_s):
@@ -100,6 +112,14 @@ class _Report:
 
 
 class SimNode:
+    """SDN-WISE data plane: hop-count beacon tree, reports, flow table, reactive flow set-up.
+
+    Registered as ``sdn-wise``. Subclass it and register the subclass with :func:`register_node` to
+    evaluate a node-side proposal (parent selection, aggregation, link
+    estimation, ...). Class attributes are the parameters that a scenario's
+    ``node_params`` can set.
+    """
+
     def __init__(self, network, idx, position, is_sink, initial_energy_j):
         cfg = network.cfg
         self.net = network
@@ -336,6 +356,13 @@ class SimNode:
         if dst_idx != BROADCAST:
             packet.setNxh(self.net.addr_of(dst_idx))
         packet.setPrh(self.addr)
+        if packet.getLen() + self.cfg.radio.mac_overhead_bytes > MAX_PSDU_BYTES:
+            # an 802.15.4 radio cannot send a frame this long (SDN-WISE has no fragmentation)
+            if uid is not None:
+                self.metrics.on_drop(uid, "frame_too_long", self.idx)
+            else:
+                self.metrics.on_control_drop("frame_too_long")
+            return False
         ok = self.mac.send(packet, dst_idx, {"uid": uid, "type": packet.getType()})
         if not ok:
             if uid is not None:
@@ -636,6 +663,9 @@ class SimNode:
             pk = Packet(bytearray(data))
             if ptype == ct.REPORT:
                 self.metrics.on_report_delivered(self.sim.now - pk.getTS())
+            elif ptype == ct.AGGR:
+                self.metrics.on_aggregate_delivered(_aggregate_entries(AggrPacket(bytearray(data))),
+                                                    self.sim.now - pk.getTS())
             self.net.to_controller(pk, self.idx)
             return
         if self.attack is not None and self._attack_drops(False):
@@ -651,7 +681,10 @@ class SimNode:
         entry = bytes(report.getSrc().getArray()) + bytes(report.getPayload())
         size = 1 + len(entry)
         used = sum(1 + len(e) for e in self._aggr)
-        if used + size > AGGR_CAPACITY:
+        # the aggregate must also fit in one 802.15.4 frame
+        capacity = min(AGGR_CAPACITY, MAX_PSDU_BYTES - self.cfg.radio.mac_overhead_bytes
+                       - ct.DFLT_HDR_LEN - ct.AGGR_HDR_LEN)
+        if used + size > capacity:
             self._flush_aggr()
         self._aggr.append(entry)
         if self._aggr_timer is None:
@@ -746,3 +779,53 @@ class SimNode:
             if nxt is not None:
                 op.setDst(path[i + 1])
                 self.forward(op, nxt)
+
+
+# --------------------------------------------------------------------------
+# registry of data-plane classes (node-side proposals)
+
+NODES = {}
+
+
+def register_node(name):
+    """Class decorator: make a :class:`SimNode` subclass available by name, so
+    that scenarios (``"nodes": [...]``) and the CLI (``--nodes``) can select it."""
+    def deco(cls):
+        if not (isinstance(cls, type) and issubclass(cls, SimNode)):
+            raise TypeError("register_node(%r): %r is not a SimNode subclass" % (name, cls))
+        cls.name = name
+        NODES[name] = cls
+        return cls
+    return deco
+
+
+def get_node_class(name):
+    try:
+        return NODES[name]
+    except KeyError:
+        raise KeyError("unknown node class %r; registered: %s" % (name, ", ".join(sorted(NODES))))
+
+
+def resolve_node_class(spec, node_params=None):
+    """Return ``(class, name)`` for a registered name or a SimNode subclass.
+
+    For a name, the scenario's ``node_params[name]`` override class attributes
+    of a subclass made for this run; a parameter must already be a class
+    attribute, so a misspelt name raises instead of silently running the default.
+    """
+    if isinstance(spec, str):
+        cls = get_node_class(spec)
+        params = (node_params or {}).get(spec) or {}
+        if params:
+            unknown = sorted(k for k in params if k.startswith("_") or not hasattr(cls, k))
+            if unknown:
+                raise TypeError("%s: unknown node parameter(s) %s; declare them as class attributes"
+                                % (cls.__name__, ", ".join(unknown)))
+            cls = type(cls.__name__, (cls,), dict(params, name=spec))
+        return cls, spec
+    if isinstance(spec, type) and issubclass(spec, SimNode):
+        return spec, spec.__dict__.get("name") or spec.__name__
+    raise TypeError("node class must be a SimNode subclass or a registered name, got %r" % (spec,))
+
+
+register_node("sdn-wise")(SimNode)

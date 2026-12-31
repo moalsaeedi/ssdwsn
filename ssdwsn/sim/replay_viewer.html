@@ -182,13 +182,18 @@
   }
   const fmtSpeed = v => "×" + (v >= 10 ? Math.round(v) : +v.toFixed(1));
   const ctrlLabel = R.controller + (R.controller_params && R.controller_params.repair_paths ? " + repair" : "");
+  // node class (data plane): "sdn-wise" is the built-in one
+  const nodeName = R.node || "sdn-wise";
+  const armLabel = ctrlLabel + (nodeName === "sdn-wise" ? "" : " / " + nodeName);
+  const nodeNote = nodeName === "sdn-wise" ? "" : "  ·  node class " + nodeName;
 
   // ------------------------------------------------------------------ scene
   function drawHeader(t, speed) {
     g.fillStyle = C.panel; g.fillRect(0, 0, W, 104);
     text("ssdwsn.sim  ·  trace replay  ·  " + R.scenario, 30, 48, 32, C.text, { bold: true });
     const meta = "controller " + ctrlLabel + "  ·  seed " + R.seed + "  ·  " + N + " nodes, " + R.sinks.length +
-      (R.sinks.length === 1 ? " sink" : " sinks") + "  ·  " + R.mac + "  ·  SDN-WISE data plane";
+      (R.sinks.length === 1 ? " sink" : " sinks") + "  ·  " + R.mac + "  ·  " +
+      (nodeName === "sdn-wise" ? "SDN-WISE data plane" : "data plane " + nodeName);
     text(fit(meta, 1460, 19), 30, 84, 19, C.dim);
     text("t = " + t.toFixed(1).padStart(6, " ") + " s", W - 30, 50, 36, C.text, { align: "right", mono: true, bold: true });
     text("of " + END + " s simulated  ·  " + fmtSpeed(speed), W - 30, 84, 17, C.dim, { align: "right" });
@@ -452,7 +457,7 @@
       text(cmd, W / 2 - 620, y + 39, 21, C.data, { mono: true });
       y += 62;
     }
-    text("controller " + ctrlLabel + "  ·  seed " + R.seed + "  ·  " + END + " s simulated  ·  " + N + " nodes", W / 2, y + 70, 22, C.dim, { align: "center" });
+    text("controller " + ctrlLabel + nodeNote + "  ·  seed " + R.seed + "  ·  " + END + " s simulated  ·  " + N + " nodes", W / 2, y + 70, 22, C.dim, { align: "center" });
     text("every frame, delivery and loss on the next screens comes from the simulator's packet trace", W / 2, y + 108, 19, C.faint, { align: "center" });
     g.globalAlpha = 1;
   }
@@ -462,7 +467,7 @@
     const E = R.experiment;
     if (!E) {
       text("run summary", W / 2, 170, 52, C.text, { align: "center", bold: true });
-      text(R.scenario + "  ·  " + ctrlLabel + "  ·  seed " + R.seed, W / 2, 224, 24, C.dim, { align: "center" });
+      text(R.scenario + "  ·  " + armLabel + "  ·  seed " + R.seed, W / 2, 224, 24, C.dim, { align: "center" });
       const keys = Object.keys(R.summary);
       keys.forEach((m, i) => {
         const col = i % 2, row = Math.floor(i / 2), x = W / 2 - 640 + col * 660, y = 300 + row * 78;
@@ -473,15 +478,18 @@
       text("add --experiment to compare the scenario's controllers over its seeds", W / 2, 320 + Math.ceil(keys.length / 2) * 78 + 40, 20, C.faint, { align: "center" });
       g.globalAlpha = 1; return;
     }
-    const cs = E.controllers, base = cs[0];
+    const cs = E.controllers, base = cs[0], baseLab = (E.labels && E.labels[base]) || base;
+    const unit = E.unit || ["controller", "controllers"];
+    // the column of this replay
+    const isCur = c => E.arms && E.arms[c] ? E.arms[c][0] === R.controller && E.arms[c][1] === nodeName : c === R.controller;
     text("experiment result", W / 2, 140, 52, C.text, { align: "center", bold: true });
-    text(cs.length + (cs.length === 1 ? " controller" : " controllers") + " × " + E.seeds.length + " seeds, common random numbers  ·  mean ± 95% CI",
+    text(cs.length + " " + unit[cs.length === 1 ? 0 : 1] + " × " + E.seeds.length + " seeds, common random numbers  ·  mean ± 95% CI",
       W / 2, 192, 23, C.dim, { align: "center" });
     const left = 140, labelW = 440, colW = Math.min(440, (W - 2 * left - labelW) / cs.length), rowH = 84, y0 = 270;
     text("metric", left, y0, 21, C.dim, { bold: true });
     cs.forEach((c, j) => {
       const lab = (E.labels && E.labels[c]) || c;
-      text(fit(lab + (j === 0 ? " (baseline)" : ""), colW - 20, 21, { bold: true }), left + labelW + j * colW, y0, 21, c === R.controller ? C.text : C.dim, { bold: true });
+      text(fit(lab + (j === 0 ? " (baseline)" : ""), colW - 20, 21, { bold: true }), left + labelW + j * colW, y0, 21, isCur(c) ? C.text : C.dim, { bold: true });
     });
     const sig = [];
     E.metrics.forEach((m, i) => {
@@ -501,11 +509,11 @@
     });
     const yb = y0 + 34 + E.metrics.length * rowH + 40;
     let msg;
-    if (cs.length < 2) msg = "Add controllers to the scenario to compare them on the same seeds.";
-    else if (!sig.length) msg = "No significant difference against " + base + " on any metric (Δ = paired difference; n.s. = its 95% CI includes 0).";
-    else msg = "Significant against " + base + ": " + sig.join("; ") + ".";
+    if (cs.length < 2) msg = "Add controllers or node classes to the scenario to compare them on the same seeds.";
+    else if (!sig.length) msg = "No significant difference against " + baseLab + " on any metric (Δ = paired difference; n.s. = its 95% CI includes 0).";
+    else msg = "Significant against " + baseLab + ": " + sig.join("; ") + ".";
     wrap(msg, 1500, 23).slice(0, 3).forEach((l, i) => text(l, W / 2, yb + i * 34, 23, C.warn, { align: "center" }));
-    text("this replay: " + ctrlLabel + ", seed " + R.seed, W / 2, yb + 130, 19, C.faint, { align: "center" });
+    text("this replay: " + armLabel + ", seed " + R.seed, W / 2, yb + 130, 19, C.faint, { align: "center" });
     g.globalAlpha = 1;
   }
 

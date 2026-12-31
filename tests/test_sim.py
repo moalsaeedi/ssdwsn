@@ -1,5 +1,6 @@
 """End-to-end behaviour of the discrete-event simulator."""
 
+import csv
 import json
 import math
 import os
@@ -215,8 +216,10 @@ def test_controller_params_are_settable_and_checked(tmp_path, capsys):
     out = tmp_path / "sweep.csv"
     assert main(["sweep", "--param", "controller_params.link-quality.repair_paths", "--values", "false", "true",
                  "--controllers", "link-quality", "-o", str(out)] + small) == 0
-    rows = [line.split(",") for line in out.read_text().splitlines()[1:]]
-    assert {r[1] for r in rows if r[3] == "pdr"} == {"False", "True"}
+    with open(out, newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert {r["value"] for r in rows if r["metric"] == "pdr"} == {"False", "True"}
+    assert {(r["controller"], r["node"]) for r in rows} == {("link-quality", "sdn-wise")}
 
 
 def test_rl_env_step_api():

@@ -23,9 +23,10 @@ python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json \
 |---|---|
 | `-c FILE`, `--set KEY=VALUE`, `--plugin P` | the scenario, as for `run` |
 | `--controller NAME`, `--seed N` | the run to record (default: the scenario's first controller and seed) |
-| `-o FILE` | the player (default `<scenario>_<controller>_seed<N>.html`) |
+| `--node NAME` | the node class to record (default: the scenario's first, `sdn-wise`) |
+| `-o FILE` | the player (default `<scenario>_<controller>_seed<N>.html`, with `+<node>` after the controller for another node class) |
 | `--json FILE` | also write the recorded data as JSON |
-| `--experiment` | also run every controller on every seed and add the result table (`--controllers`, `--seeds`, `-j`) |
+| `--experiment` | also run every controller on every seed and add the result table (`--controllers`, `--nodes`, `--seeds`, `-j`) |
 | `--video FILE.mp4` | also export a video (see below) |
 
 Recording does not change the run: the recorder is a read-only probe, and the

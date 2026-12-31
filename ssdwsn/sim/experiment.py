@@ -1,9 +1,14 @@
-"""Multi-seed, multi-controller experiments with confidence intervals.
+"""Multi-seed experiments with confidence intervals.
 
-Every controller is evaluated on the *same* seeds; a seed fixes the topology
+An experiment compares *variants*: every controller combined with every node
+class (data plane), each run on the *same* seeds. A seed fixes the topology
 (random deployments), shadowing, traffic arrivals and source selection, so the
 comparison uses common random numbers and differences can be tested with a
 paired t-test across seeds.
+
+A variant is named after what the experiment varies: the controller (one node
+class, the usual case), the node class (one controller), or
+``controller+node`` (both).
 """
 
 import csv
@@ -44,7 +49,7 @@ def mean_ci(values):
 
 
 def load_plugins(plugins):
-    """Import modules (dotted names or .py paths) that register controllers."""
+    """Import modules (dotted names or .py paths) that register controllers or node classes."""
     for p in plugins or []:
         if p.endswith(".py") or os.path.sep in p:
             name = "ssdwsn_plugin_" + os.path.splitext(os.path.basename(p))[0]
@@ -58,39 +63,62 @@ def load_plugins(plugins):
             importlib.import_module(p)
 
 
-def _run_one(args):
-    cfg_dict, controller, seed, plugins, keep_series = args[:5]
-    trace_dir = args[5] if len(args) > 5 else None
+def variant_name(controller, node, controllers, nodes):
+    """The name of one compared variant (see the module docstring)."""
+    if len(nodes) <= 1:
+        return controller
+    if len(controllers) <= 1:
+        return node
+    return "%s+%s" % (controller, node)
+
+
+def variants(controllers, nodes):
+    """``[(variant, controller, node)]`` in run order; the first is the baseline."""
+    return [(variant_name(c, n, controllers, nodes), c, n) for c in controllers for n in nodes]
+
+
+def variant_of(run):
+    return run.get("variant") or run["controller"]
+
+
+def _run_one(task):
+    cfg_dict, variant, controller, node, seed, plugins, keep_series, trace_dir = task
     load_plugins(plugins)
     cfg = SimConfig.from_dict(cfg_dict)
     tracer = None
     if trace_dir:
         os.makedirs(trace_dir, exist_ok=True)
-        tracer = Tracer(os.path.join(trace_dir, "%s_%s_seed%d.jsonl" % (cfg.name, controller, seed)))
-    net = Network(cfg, controller, seed=seed, trace=tracer)
+        tracer = Tracer(os.path.join(trace_dir, "%s_%s_seed%d.jsonl" % (cfg.name, variant, seed)))
+    net = Network(cfg, controller, seed=seed, node_class=node, trace=tracer)
     try:
         summary = net.run()
     finally:
         if tracer is not None:
             tracer.close()
+    summary["variant"] = variant
     return summary, (net.metrics.samples if keep_series else None)
 
 
 def run_experiment(cfg, controllers=None, seeds=None, jobs=1, plugins=None, out_dir=None,
-                   keep_series=True, progress=None, trace_dir=None):
-    """Run ``controllers`` x ``seeds`` and return ``(runs, summary)``.
+                   keep_series=True, progress=None, trace_dir=None, nodes=None):
+    """Run ``controllers`` x ``nodes`` x ``seeds`` and return ``(runs, summary)``.
 
-    ``runs`` is a list of per-run metric dicts, ``summary`` maps
-    controller -> metric -> {mean, std, ci95, n}. With ``trace_dir`` every run
-    writes a JSON Lines packet trace there (see ssdwsn.sim.trace).
+    ``nodes`` are node-class names (default: the scenario's ``nodes``).
+    ``runs`` is a list of per-run metric dicts (with ``controller``, ``node``,
+    ``variant`` and ``seed``), ``summary`` maps variant -> metric ->
+    {mean, std, ci95, n}; the first variant is the baseline. With
+    ``trace_dir`` every run writes a JSON Lines packet trace there (see
+    ssdwsn.sim.trace).
     """
     if not isinstance(cfg, SimConfig):
         cfg = SimConfig.from_dict(cfg)
     controllers = list(controllers or cfg.controllers)
+    nodes = list(nodes or cfg.nodes)
     seeds = list(seeds or cfg.seeds)
     load_plugins(plugins)
     cfg_dict = cfg.to_dict()
-    tasks = [(cfg_dict, c, s, plugins, keep_series, trace_dir) for c in controllers for s in seeds]
+    arms = variants(controllers, nodes)
+    tasks = [(cfg_dict, v, c, n, s, plugins, keep_series, trace_dir) for v, c, n in arms for s in seeds]
     results = []
     if jobs and jobs > 1:
         with ProcessPoolExecutor(max_workers=jobs) as ex:
@@ -108,11 +136,12 @@ def run_experiment(cfg, controllers=None, seeds=None, jobs=1, plugins=None, out_
     summary = summarize(runs)
     if out_dir:
         write_results(out_dir, cfg, runs, summary, [r[1] for r in results] if keep_series else None,
-                      baseline=controllers[0])
+                      baseline=arms[0][0])
     return runs, summary
 
 
-def run_sweep(cfg, param, values, controllers=None, seeds=None, jobs=1, plugins=None, progress=None):
+def run_sweep(cfg, param, values, controllers=None, seeds=None, jobs=1, plugins=None, progress=None,
+              nodes=None):
     """Repeat the experiment for every value of the configuration key ``param``
     (dotted, e.g. ``traffic.interval``). Returns ``[(value, runs, summary)]``."""
     if not isinstance(cfg, SimConfig):
@@ -122,7 +151,7 @@ def run_sweep(cfg, param, values, controllers=None, seeds=None, jobs=1, plugins=
         c = cfg.copy(**{param: v})
         c.name = "%s_%s=%s" % (cfg.name, param, v)
         runs, summary = run_experiment(c, controllers, seeds, jobs=jobs, plugins=plugins,
-                                       keep_series=False, progress=progress)
+                                       keep_series=False, progress=progress, nodes=nodes)
         for r in runs:
             r["sweep_param"], r["sweep_value"] = param, v
         out.append((v, runs, summary))
@@ -130,18 +159,24 @@ def run_sweep(cfg, param, values, controllers=None, seeds=None, jobs=1, plugins=
 
 
 def write_sweep_csv(path, param, results, metrics=None):
-    """Long-format CSV: param, value, controller, metric, mean, std, ci95, n."""
-    import csv
+    """Long-format CSV: param, value, controller, node, metric, mean, std, ci95, n."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["param", "value", "controller", "metric", "mean", "std", "ci95", "n"])
-        for v, _, summary in results:
-            for ctrl, ms in summary.items():
+        w.writerow(["param", "value", "controller", "node", "metric", "mean", "std", "ci95", "n"])
+        for v, runs, summary in results:
+            parts = variant_parts(runs)
+            for var, ms in summary.items():
+                ctrl, node = parts.get(var, (var, ""))
                 for m, st in sorted(ms.items()):
                     if metrics and m not in metrics:
                         continue
-                    w.writerow([param, v, ctrl, m, st["mean"], st["std"], st["ci95"], st["n"]])
+                    w.writerow([param, v, ctrl, node, m, st["mean"], st["std"], st["ci95"], st["n"]])
+
+
+def variant_parts(runs):
+    """variant -> (controller, node) of the runs."""
+    return {variant_of(r): (r["controller"], r.get("node", "")) for r in runs}
 
 
 def numeric_metrics(runs):
@@ -156,8 +191,8 @@ def numeric_metrics(runs):
 def summarize(runs):
     keys = numeric_metrics(runs)
     out = {}
-    for c in dict.fromkeys(r["controller"] for r in runs):
-        rows = [r for r in runs if r["controller"] == c]
+    for c in dict.fromkeys(variant_of(r) for r in runs):
+        rows = [r for r in runs if variant_of(r) == c]
         out[c] = {}
         for k in keys:
             m, sd, ci, n = mean_ci([r.get(k, math.nan) for r in rows])
@@ -166,14 +201,14 @@ def summarize(runs):
 
 
 def paired_comparison(runs, baseline, metric):
-    """Paired differences (controller - baseline) of ``metric`` over common seeds."""
-    base = {r["seed"]: r.get(metric) for r in runs if r["controller"] == baseline}
+    """Paired differences (variant - baseline variant) of ``metric`` over common seeds."""
+    base = {r["seed"]: r.get(metric) for r in runs if variant_of(r) == baseline}
     res = {}
-    for c in dict.fromkeys(r["controller"] for r in runs):
+    for c in dict.fromkeys(variant_of(r) for r in runs):
         if c == baseline:
             continue
         diffs = [r.get(metric) - base[r["seed"]] for r in runs
-                 if r["controller"] == c and r["seed"] in base
+                 if variant_of(r) == c and r["seed"] in base
                  and isinstance(r.get(metric), (int, float)) and isinstance(base[r["seed"]], (int, float))
                  and not math.isnan(r.get(metric)) and not math.isnan(base[r["seed"]])]
         m, sd, ci, n = mean_ci(diffs)
@@ -230,6 +265,8 @@ def fmt_ci(mean, ci, sign=False, decimals=None):
         s = _fmt(mean)
         return ("+" + s) if sign and mean >= 0 else s
     d = ci_decimals(mean, ci) if decimals is None else decimals
+    if round(mean, d) == 0:
+        mean = 0.0          # no "-0.000"
     return "%s ± %.*f" % (("%+.*f" if sign else "%.*f") % (d, mean), d, ci)
 
 
@@ -250,7 +287,7 @@ def write_results(out_dir, cfg, runs, summary, series=None, baseline=None):
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(cfg.to_dict(), f, indent=2)
-    keys = ["controller", "seed"] + numeric_metrics(runs)
+    keys = ["controller", "node", "seed"] + numeric_metrics(runs)
     with open(os.path.join(out_dir, "runs.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
         w.writeheader()
@@ -258,15 +295,18 @@ def write_results(out_dir, cfg, runs, summary, series=None, baseline=None):
             w.writerow(r)
     with open(os.path.join(out_dir, "summary.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["controller", "metric", "mean", "std", "ci95", "n"])
+        w.writerow(["controller", "node", "metric", "mean", "std", "ci95", "n"])
+        parts = variant_parts(runs)
         for c, ms in summary.items():
+            ctrl, node = parts.get(c, (c, ""))
             for m, st in ms.items():
-                w.writerow([c, m, st["mean"], st["std"], st["ci95"], st["n"]])
+                w.writerow([ctrl, node, m, st["mean"], st["std"], st["ci95"], st["n"]])
     comparisons = {}
     if baseline is not None and len(summary) > 1:
         comparisons = {m: paired_comparison(runs, baseline, m) for m in KEY_METRICS}
     with open(os.path.join(out_dir, "summary.json"), "w") as f:
-        json.dump({"summary": summary, "baseline": baseline, "paired_vs_baseline": comparisons},
+        json.dump({"summary": summary, "baseline": baseline, "paired_vs_baseline": comparisons,
+                   "variants": {v: {"controller": c, "node": n} for v, (c, n) in variant_parts(runs).items()}},
                   f, indent=2, default=lambda o: None)
     with open(os.path.join(out_dir, "summary.txt"), "w") as f:
         f.write(format_table(summary) + "\n")
@@ -276,7 +316,7 @@ def write_results(out_dir, cfg, runs, summary, series=None, baseline=None):
         for r, ser in zip(runs, series):
             if not ser:
                 continue
-            path = os.path.join(sdir, "%s_seed%s.csv" % (r["controller"], r["seed"]))
+            path = os.path.join(sdir, "%s_seed%s.csv" % (variant_of(r), r["seed"]))
             with open(path, "w", newline="") as f:
                 w = csv.DictWriter(f, fieldnames=list(ser[0]))
                 w.writeheader()

@@ -41,22 +41,26 @@ Features at a glance:
 
 ```bash
 pip install -e .            # or: export PYTHONPATH=$PWD
-python -m ssdwsn.sim list   # registered controllers
+python -m ssdwsn.sim list   # registered controllers and node classes
 python -m ssdwsn.sim run -c examples/scenarios/grid49.json -j 4 -o results/grid49
 python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json --controller link-quality -o replay.html
 ```
 
-`run` evaluates every controller on every seed. It prints mean ± 95 % CI per
-metric and paired differences against the first controller (the baseline),
-marking significant ones with `*`. It writes the following files to `-o DIR`:
+`run` evaluates every controller, combined with every node class (`--nodes`,
+by default the SDN-WISE data plane `sdn-wise`), on every seed. Each
+combination is a *variant*, named after what the experiment varies: the
+controller, the node class, or `controller+node` when both vary. It prints
+mean ± 95 % CI per metric and paired differences against the first variant
+(the baseline), marking significant ones with `*`. It writes the following
+files to `-o DIR`:
 
 | file | content |
 |---|---|
-| `runs.csv` | one row per (controller, seed) with every metric |
-| `summary.csv`, `summary.json` | mean, std, 95 % CI (Student-t), n; paired comparison vs baseline |
+| `runs.csv` | one row per (controller, node class, seed) with every metric |
+| `summary.csv`, `summary.json` | per controller and node class: mean, std, 95 % CI (Student-t), n; paired comparison vs baseline |
 | `summary.txt` | the printed table |
 | `config.json` | the exact configuration that was run |
-| `timeseries/<controller>_seed<k>.csv` | alive nodes, residual energy, PDR, frames and rules every `sample_interval` s |
+| `timeseries/<variant>_seed<k>.csv` | alive nodes, residual energy, PDR, frames and rules every `sample_interval` s |
 
 Override any configuration value without editing files:
 
@@ -191,13 +195,26 @@ airtime and energy and can be lost.
 * `oracle()` returns the ground-truth `Network`. Use it **only** for upper-bound
   baselines or debugging, never in a proposal.
 
-### Data-plane extensions
+### Data-plane extensions: node classes
 
-The data plane is `ssdwsn.sim.node.SimNode`. To evaluate a node-side proposal,
-such as a new parent selection, a new aggregation scheme or passive link
-estimation, subclass it and override methods such as `_select_parent`,
-`make_report`, `_aggregate` or `on_overhear` (set `overhears = True`). Then
-pass your class as `Network(cfg, controller, node_class=MyNode)`.
+The data plane is `ssdwsn.sim.node.SimNode`, registered as `sdn-wise`. To
+evaluate a node-side proposal, such as a new parent selection, aggregation
+scheme or link estimator, subclass it, override what it changes
+(`_select_parent`, `make_report`, `_aggregate`, `on_mac_sent`, `on_overhear`
+with `overhears = True`; state lost on a reboot belongs in `_reset_state`)
+and register it with `@register_node("my-node")`. Then:
+
+* `--plugin my_node.py --nodes sdn-wise my-node` compares it with SDN-WISE on
+  the same seeds (`run`, `sweep`, and `replay --experiment`);
+  `replay --node my-node` records it. The scenario keys `nodes` and
+  `node_params` do the same from a file.
+* Class attributes are its parameters: `"node_params": {"my-node": {"margin": 1}}`,
+  `--set node_params.my-node.margin=1`, or `sweep --param node_params.my-node.margin`.
+  A name that is not a class attribute is an error.
+* In Python: `Network(cfg, controller, node_class="my-node")`, or the class itself.
+
+`examples/my_node.py` is a worked example, explained in
+[proposals.md](proposals.md#node-side-proposals).
 
 ## Learning-based controllers: `ssdwsn.sim.env.SDWSNEnv`
 
@@ -342,6 +359,11 @@ This follows SDN-WISE:
 * Supported CONFIG properties: ADD_RULE, REM_RULE, RP_TTI (report interval),
   BE_TTI (beacon interval) and IS_AGGR.
 * Sinks reach the controller over an out-of-band link with configurable delay.
+* Every packet is sent in one 802.15.4 frame of at most 127 bytes: the 11-byte
+  MAC header and FCS, the 18-byte SSDWSN header and the payload. A data
+  payload can therefore be at most 98 bytes. SDN-WISE has no fragmentation, so
+  a packet that would not fit is dropped as `frame_too_long`, and aggregators
+  close an AGGR packet before it would exceed the frame.
 * `rule_hard_timeout` bounds the lifetime of a rule since its last
   installation, like the SDN-WISE entry TTL.
 * Reference set-ups can use `timer_phase` (`random` or `sync`),
@@ -368,6 +390,10 @@ warmup**. Energy, frame and overhead counters cover the measurement window
 | lifetime | `first_node_death_s`, `half_nodes_death_s`, `alive_fraction`, `radio_duty_cycle` |
 | overhead | `control_frames`, `control_bytes`, `data_frames`, `data_bytes`, `control_overhead_ratio`, `control_frames_per_delivered`, `frames_<type>` (beacon, report, request, config, open_path, aggr, ack, ...) |
 | MAC/PHY | `collisions`, `corrupted_frames`, `retransmissions`, `cca_busy`, `mac_drops`, `duplicates` |
+
+`report_pdr` counts the reports that reach a sink, including those carried in
+AGGR packets; `report_delay_*` covers plain REPORT packets only, because an
+aggregated report no longer carries its own timestamp.
 | control plane | `requests`, `rules_installed`, `table_full`, `rules_mean` |
 | losses | `lost_<reason>`: `retries_exceeded`, `channel_access_failure`, `queue_overflow`, `no_rule`, `no_route`, `ttl_expired`, `node_dead`, `node_failed`, `attack`, ... |
 | dynamics | `link_changes` |
@@ -427,7 +453,7 @@ can evaluate.
 
 Scenario files are JSON with the sections `topology`, `radio`, `mac`, `energy`,
 `protocol`, `traffic` and `dynamics`, plus top-level `name`, `description`,
-`sim_time`, `warmup`, `seeds`, `controllers`, `controller_params`,
+`sim_time`, `warmup`, `seeds`, `controllers`, `controller_params`, `nodes`, `node_params`,
 `sample_interval`, `stop_dead_fraction` and `events`.
 `ssdwsn/sim/config.py` documents every field with its unit and default. Unknown
 keys are rejected, so a typo raises an error instead of silently running the

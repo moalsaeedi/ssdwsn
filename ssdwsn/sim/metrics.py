@@ -52,6 +52,8 @@ class Metrics:
         self.payload_bits_delivered = 0
         self.reports_generated = 0
         self.report_delays = []       # s, reports delivered to a sink (not aggregated)
+        #: reports that reached a sink inside an AGGR packet (their own delay is not known)
+        self.reports_aggregated = 0
         self.hop_samples = []
 
     # ------------------------------------------------------------------
@@ -162,6 +164,13 @@ class Metrics:
         if self.sim.now - delay >= self.warmup:
             self.report_delays.append(delay)
 
+    def on_aggregate_delivered(self, reports, delay):
+        """An AGGR packet carrying ``reports`` reports reached a sink ``delay`` s after
+        the aggregator sent it. The reports count as delivered for ``report_pdr``;
+        ``report_delay_*`` stays the delay of plain REPORT packets."""
+        if self.sim.now - delay >= self.warmup:
+            self.reports_aggregated += reports
+
     def on_death(self, idx):
         self.deaths[idx] = self.sim.now
         if self.tracer is not None:
@@ -251,7 +260,8 @@ class Metrics:
             "delay_p99_ms": percentile(delays, 0.99),
             "jitter_ms": jitter,
             "reports_generated": self.reports_generated,
-            "report_pdr": (len(self.report_delays) / self.reports_generated) if self.reports_generated else float("nan"),
+            "report_pdr": ((len(self.report_delays) + self.reports_aggregated) / self.reports_generated)
+            if self.reports_generated else float("nan"),
             "report_delay_mean_ms": (1000.0 * sum(self.report_delays) / len(self.report_delays)) if self.report_delays else float("nan"),
             "report_delay_p95_ms": 1000.0 * percentile(sorted(self.report_delays), 0.95),
             "hops_mean": sum(hops) / len(hops) if hops else float("nan"),

@@ -7,7 +7,8 @@ Quick start::
     print(Network(cfg, "link-quality", seed=1).run())
 
 See ``docs/SIMULATOR.md`` for the model description and how to plug in a new
-controller (routing / traffic-control proposal).
+controller (routing / traffic-control proposal) or node class (data-plane
+proposal).
 """
 
 from ssdwsn.sim.config import SimConfig
@@ -15,9 +16,11 @@ from ssdwsn.sim.controller import (CONTROLLERS, Controller, ControllerAPI, Netwo
                                    get_controller, register_controller)
 from ssdwsn.sim.engine import Simulator
 from ssdwsn.sim.network import Network
+from ssdwsn.sim.node import NODES, SimNode, get_node_class, register_node
 
 __all__ = ["SimConfig", "Network", "Simulator", "Controller", "ControllerAPI", "NetworkView",
-           "register_controller", "get_controller", "CONTROLLERS", "run_experiment"]
+           "register_controller", "get_controller", "CONTROLLERS", "SimNode", "register_node",
+           "get_node_class", "NODES", "run_experiment"]
 
 
 def run_experiment(*args, **kwargs):

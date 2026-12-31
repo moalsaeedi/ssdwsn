@@ -293,6 +293,11 @@ class SimConfig:
     controllers: List[str] = field(default_factory=lambda: ["shortest-path"])
     #: keyword arguments for each controller {"name": {...}}
     controller_params: dict = field(default_factory=dict)
+    #: data-plane classes compared by the experiment runner (names registered
+    #: with ssdwsn.sim.node.register_node; "sdn-wise" is the built-in SimNode)
+    nodes: List[str] = field(default_factory=lambda: ["sdn-wise"])
+    #: class attributes to override for each node class {"name": {...}}
+    node_params: dict = field(default_factory=dict)
     #: interval (s) of the time-series samples written by the metrics module
     sample_interval: float = 10.0
     #: stop when this fraction of battery nodes is dead (1.0 = never)
@@ -384,11 +389,23 @@ class SimConfig:
             errors.append("energy.listen_duty_cycle must be in (0, 1]")
         if self.traffic.interval <= 0:
             errors.append("traffic.interval must be > 0")
-        if not 0 <= self.traffic.payload_bytes <= 100:
-            errors.append("traffic.payload_bytes must be in [0, 100] (SDN-WISE payload limit)")
+        # one 802.15.4 frame (127 bytes) = MAC header and FCS + 18-byte SSDWSN header + payload
+        max_payload = 127 - self.radio.mac_overhead_bytes - 18
+        if not 0 <= self.traffic.payload_bytes <= max_payload:
+            errors.append("traffic.payload_bytes must be in [0, %d]: with the %d-byte MAC header and FCS "
+                          "and the 18-byte SDN-WISE header, a frame holds at most 127 bytes"
+                          % (max_payload, self.radio.mac_overhead_bytes))
         if not isinstance(self.controller_params, dict) or not all(
                 isinstance(v, dict) for v in self.controller_params.values()):
             errors.append("controller_params must map controller names to objects of parameters")
+        if not isinstance(self.controllers, list) or not self.controllers or not all(
+                isinstance(c, str) for c in self.controllers):
+            errors.append("controllers must be a non-empty list of names")
+        if not isinstance(self.nodes, list) or not self.nodes or not all(isinstance(n, str) for n in self.nodes):
+            errors.append("nodes must be a non-empty list of node-class names")
+        if not isinstance(self.node_params, dict) or not all(
+                isinstance(v, dict) for v in self.node_params.values()):
+            errors.append("node_params must map node-class names to objects of parameters")
         if errors:
             raise ValueError("invalid configuration: " + "; ".join(errors))
         return self
@@ -399,7 +416,8 @@ def set_path(obj, dotted, value):
 
     Inside a dict field the remaining parts are dict keys, so
     ``controller_params.link-quality.repair_paths`` sets one parameter of one
-    controller (the controller checks the name when it is created).
+    controller (the controller checks the name when it is created), and
+    ``node_params.<node class>.<attribute>`` one parameter of a node class.
     """
     parts = dotted.split(".")
     for p in parts[:-1]:

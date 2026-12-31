@@ -112,7 +112,9 @@ def test_cli_replay(tmp_path, capsys):
     assert rc == 0 and html.exists()
     d = json.loads(js.read_text())
     assert d["seed"] == 2 and d["sim_time"] == 60 and "--seed 2" in d["command"]
-    assert main(["replay", "-c", str(cfg), "--controller", "no-such-controller", "-o", str(html)]) == 2
+    with pytest.raises(SystemExit) as err:       # an unknown controller is a usage error
+        main(["replay", "-c", str(cfg), "--controller", "no-such-controller", "-o", str(html)])
+    assert err.value.code == 2
 
 
 def _browser():
