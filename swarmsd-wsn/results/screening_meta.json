@@ -1,0 +1,6 @@
+{
+ "episodes": 800,
+ "scale_episodes": 10,
+ "wall_s": 113.5,
+ "note": "screening, severity 2, 90+10 nodes, paired seeds, equal energy/controller caps all agents"
+}
