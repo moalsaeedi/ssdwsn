@@ -232,6 +232,7 @@ class Metrics:
             "energy_max_j": max(consumed) if consumed else 0.0,
             "energy_std_j": std_e,
             "energy_comm_mean_j": (sum(comm) / len(comm)) if comm else 0.0,
+            "link_changes": getattr(getattr(net, "dynamics", None), "link_changes", 0),
             "radio_duty_cycle": (sum(radio) / len(radio)) if radio else float("nan"),
             "energy_per_delivered_mj": (total_e * 1000.0 / n_dlv) if n_dlv else float("nan"),
             "residual_energy_min_j": min((n.energy.residual(now) for n in battery), default=0.0),

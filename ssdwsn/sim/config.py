@@ -238,6 +238,34 @@ class TrafficConfig:
 
 
 @dataclass
+class DynamicsConfig:
+    """Time-varying links and node mobility (all off by default)."""
+    #: std-dev (dB) of a temporally correlated shadowing term added to every
+    #: link on top of the static shadowing (people, doors, vegetation...).
+    #: Gauss-Markov process, identical in both directions (reciprocity).
+    shadowing_std_db: float = 0.0
+    #: coherence time (s): correlation after a lag t is exp(-t / coherence)
+    coherence_time_s: float = 60.0
+    #: links (and node positions) are re-evaluated this often (s)
+    update_interval_s: float = 1.0
+    #: "none" | "random_waypoint"
+    mobility: str = "none"
+    #: indices of mobile nodes; if empty, mobile_fraction of the battery nodes
+    #: is picked at random
+    mobile_nodes: List[int] = field(default_factory=list)
+    mobile_fraction: float = 0.0
+    speed_min_mps: float = 0.5
+    speed_max_mps: float = 1.5
+    pause_s: float = 10.0
+    #: [xmin, ymin, xmax, ymax] of the waypoint area; None = bounding box of
+    #: the initial deployment
+    area: Optional[List[float]] = None
+    #: shadowing decorrelation distance (m, Gudmundson): the location-dependent
+    #: shadowing of a moving node's links has correlation exp(-moved / d)
+    decorrelation_distance_m: float = 20.0
+
+
+@dataclass
 class SimConfig:
     name: str = "scenario"
     #: free text describing the scenario (ignored by the simulator)
@@ -262,6 +290,7 @@ class SimConfig:
     energy: EnergyConfig = field(default_factory=EnergyConfig)
     protocol: ProtocolConfig = field(default_factory=ProtocolConfig)
     traffic: TrafficConfig = field(default_factory=TrafficConfig)
+    dynamics: DynamicsConfig = field(default_factory=DynamicsConfig)
 
     # ------------------------------------------------------------------
     @classmethod
@@ -308,6 +337,17 @@ class SimConfig:
             errors.append("traffic.model must be periodic, poisson, burst or none")
         if self.traffic.destination not in ("sink", "random", "target"):
             errors.append("traffic.destination must be sink, random or target")
+        d = self.dynamics
+        if d.mobility not in ("none", "random_waypoint"):
+            errors.append("dynamics.mobility must be none or random_waypoint")
+        if d.shadowing_std_db < 0 or d.coherence_time_s <= 0 or d.update_interval_s <= 0:
+            errors.append("dynamics: shadowing_std_db >= 0, coherence_time_s > 0 and update_interval_s > 0")
+        if not 0.0 <= d.mobile_fraction <= 1.0:
+            errors.append("dynamics.mobile_fraction must be in [0, 1]")
+        if d.mobility != "none" and not (0 < d.speed_min_mps <= d.speed_max_mps):
+            errors.append("dynamics: need 0 < speed_min_mps <= speed_max_mps")
+        if d.area is not None and (len(d.area) != 4 or d.area[0] >= d.area[2] or d.area[1] >= d.area[3]):
+            errors.append("dynamics.area must be [xmin, ymin, xmax, ymax]")
         if self.mac.duty_cycle not in ("none", "lpl"):
             errors.append("mac.duty_cycle must be none or lpl")
         if self.mac.duty_cycle == "lpl" and self.mac.wakeup_interval_s <= 0:
@@ -365,6 +405,7 @@ _NESTED = {
     "energy": EnergyConfig,
     "protocol": ProtocolConfig,
     "traffic": TrafficConfig,
+    "dynamics": DynamicsConfig,
 }
 
 

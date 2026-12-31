@@ -171,7 +171,7 @@ class LinkModel:
     per-frame fading (if enabled) is added by :meth:`sample`.
     """
 
-    def __init__(self, positions, cfg, sim):
+    def __init__(self, positions, cfg, sim, dynamics=None):
         self.cfg = cfg
         self.n = len(positions)
         self.positions = positions
@@ -182,6 +182,14 @@ class LinkModel:
         # only keep links whose mean power can matter for reception/interference
         floor = cfg.noise_floor_dbm - 10.0
         eirp = cfg.tx_power_dbm + 2 * cfg.antenna_gain_dbi
+        self.loss_fn, self.eirp, self.floor = fn, eirp, floor
+        self.static_shadowing = shadow
+        # pairs whose power can change during the run (dynamics): their static
+        # (location) shadowing is kept: tracked[(i, j)] = [s_ij, s_ji], i < j
+        self.tracked = {}
+        track_all = dynamics is not None and dynamics.mobility != "none"
+        margin = (4.0 * dynamics.shadowing_std_db
+                  if dynamics is not None and dynamics.shadowing_std_db > 0 else None)
         self.power = [dict() for _ in range(self.n)]
         self.distance = [dict() for _ in range(self.n)]
         for i in range(self.n):
@@ -200,6 +208,21 @@ class LinkModel:
                 if p_ji >= floor:
                     self.power[j][i] = p_ji
                     self.distance[j][i] = d
+                if track_all or (margin is not None and max(p_ij, p_ji) >= floor - margin):
+                    self.tracked[(i, j)] = [s_ij, s_ji]
+
+    def set_pair(self, i, j, d, s_ij, s_ji):
+        """Re-evaluate the mean power of link i<->j at distance ``d`` with total
+        shadowing ``s_ij`` (i->j) and ``s_ji`` (j->i)."""
+        loss = self.loss_fn(d, self.cfg)
+        for a, b, s in ((i, j, s_ij), (j, i, s_ji)):
+            p = self.eirp - loss - s
+            if p >= self.floor:
+                self.power[a][b] = p
+                self.distance[a][b] = d
+            else:
+                self.power[a].pop(b, None)
+                self.distance[a].pop(b, None)
 
     def rx_power(self, i, j):
         return self.power[i].get(j, -math.inf)
