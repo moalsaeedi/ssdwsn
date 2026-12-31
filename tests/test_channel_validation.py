@@ -37,6 +37,9 @@ class _Mac:
     def on_frame(self, frame, rssi):
         self.received.append(frame)
 
+    def on_rx_end(self, ok):
+        pass
+
 
 class _Node:
     def __init__(self):

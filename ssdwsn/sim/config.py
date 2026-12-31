@@ -114,6 +114,34 @@ class MacConfig:
     max_sifs_frame_bytes: int = 18
     use_acks: bool = True
     queue_size: int = 100
+    #: "none" = always-on radio (802.15.4 CSMA/CA, as the SSDWSN emulator);
+    #: "lpl" = ContikiMAC-style low-power listening: receivers wake every
+    #: wakeup_interval_s for lpl_cca_count CCAs; senders repeat the whole frame
+    #: (strobe) until it is acknowledged or one wake-up interval has passed
+    duty_cycle: str = "none"
+    wakeup_interval_s: float = 0.125
+    lpl_cca_count: int = 2
+    lpl_cca_gap_s: float = 0.0005
+    #: CCAs (lpl_cca_gap_s apart) a sender makes before a strobe, so that it
+    #: cannot start inside the gap between two copies of another strobe
+    lpl_tx_cca_count: int = 6
+    #: channel-check threshold of the LPL wake-ups and pre-strobe CCAs (dBm).
+    #: None = receiver sensitivity (CC2420 CCA mode 3 also reports valid
+    #: 802.15.4 symbols); set e.g. -77 to model energy-detect-only checks,
+    #: which cannot wake a node for links weaker than the threshold
+    lpl_cca_threshold_dbm: Optional[float] = None
+    #: stay awake this long after energy was detected, waiting for a frame
+    lpl_detect_timeout_s: float = 0.010
+    #: gap between strobe copies of a broadcast (unicast copies wait for the ACK)
+    lpl_broadcast_gap_s: float = 0.0004
+    #: learn each neighbour's wake-up phase from ACKs and start strobing just
+    #: before it (ContikiMAC phase optimisation)
+    lpl_phase_lock: bool = True
+    lpl_phase_guard_s: float = 0.004
+    #: relative clock drift (ppm, uniform +/-) between nodes; erodes phase locks
+    lpl_clock_drift_ppm: float = 30.0
+    #: sinks are mains powered: keep their radio on
+    lpl_sink_always_on: bool = True
 
 
 @dataclass
@@ -129,6 +157,8 @@ class EnergyConfig:
     idle_current_ma: float = 0.426
     sleep_current_ma: float = 0.02
     mcu_current_ma: float = 8.0
+    #: ATmega128L power-save current, drawn while a duty-cycled radio sleeps
+    mcu_sleep_current_ma: float = 0.015
     #: fraction of time the radio listens when it is neither sending nor
     #: receiving a frame. 1.0 = always-on radio (as in the SSDWSN emulator);
     #: lower values model an idealised synchronous radio duty-cycling layer.
@@ -210,6 +240,8 @@ class TrafficConfig:
 @dataclass
 class SimConfig:
     name: str = "scenario"
+    #: free text describing the scenario (ignored by the simulator)
+    description: str = ""
     sim_time: float = 600.0
     #: statistics only include packets generated after the warm-up
     warmup: float = 60.0
@@ -276,6 +308,10 @@ class SimConfig:
             errors.append("traffic.model must be periodic, poisson, burst or none")
         if self.traffic.destination not in ("sink", "random", "target"):
             errors.append("traffic.destination must be sink, random or target")
+        if self.mac.duty_cycle not in ("none", "lpl"):
+            errors.append("mac.duty_cycle must be none or lpl")
+        if self.mac.duty_cycle == "lpl" and self.mac.wakeup_interval_s <= 0:
+            errors.append("mac.wakeup_interval_s must be > 0")
         if self.protocol.beacon_mode not in ("broadcast", "fanout"):
             errors.append("protocol.beacon_mode must be broadcast or fanout")
         if self.protocol.timer_phase not in ("random", "sync"):

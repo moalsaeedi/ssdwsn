@@ -28,7 +28,7 @@ from ssdwsn.openflow.action import ForwardUnicastAction
 from ssdwsn.sim.channel import BROADCAST
 from ssdwsn.sim.energy import OFF, EnergyModel
 from ssdwsn.sim.flowtable import FlowTable
-from ssdwsn.sim.mac import Mac
+from ssdwsn.sim.mac import LplMac, Mac
 from ssdwsn.util.constants import Constants as ct
 
 NO_ROUTE = 255
@@ -112,8 +112,10 @@ class SimNode:
         self.position = position
         self.is_sink = is_sink
         self.alive = True
-        self.energy = EnergyModel(cfg.energy, initial_energy_j, mains=is_sink)
-        self.mac = Mac(self, self.sim, network.channel, cfg.mac, cfg.radio, self.metrics)
+        lpl = cfg.mac.duty_cycle == "lpl"
+        self.energy = EnergyModel(cfg.energy, initial_energy_j, mains=is_sink, duty_cycled_mac=lpl)
+        mac_cls = LplMac if lpl else Mac
+        self.mac = mac_cls(self, self.sim, network.channel, cfg.mac, cfg.radio, self.metrics)
         self.flow_table = FlowTable(self.p.flow_table_size, getattr(self.p, "flow_table_eviction", "none"))
         self.status = bytearray(256)
         self.neighbors = {}
@@ -152,6 +154,7 @@ class SimNode:
         if not self.is_sink:
             self.sim.schedule(r0, self._report_timer)
         self.sim.schedule(self.beacon_interval, self._maintenance_timer)
+        self.mac.start()
 
     def _jitter(self, t):
         j = self.p.jitter

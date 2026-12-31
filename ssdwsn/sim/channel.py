@@ -189,6 +189,7 @@ class Channel:
         if node_i.alive:
             node_i.energy.set_state(RX if self.locked[i] is not None else LISTEN, now)
         deliveries = []
+        ended = []
         for j, p_mw in tx.powers.items():
             self.active[j].pop(tx, None)
             self.signal_mw[j] -= p_mw
@@ -206,6 +207,7 @@ class Channel:
                     nj.energy.set_state(LISTEN, now)
                 if rec.aborted or not nj.alive:
                     continue
+                ended.append(j)
                 if frame.dst != j and frame.dst != BROADCAST and not nj.overhears:
                     continue  # energy was spent receiving it; the MAC would discard it
                 if rec.max_interf_mw > 0.0 and self.ccr_db is not None and \
@@ -229,6 +231,14 @@ class Channel:
             nj = self.nodes[j]
             if nj.alive:
                 nj.mac.on_frame(frame, rssi)
+        if ended:
+            ok = {j for j, _ in deliveries}
+            for j in ended:
+                nj = self.nodes[j]
+                if nj.alive:
+                    # frames addressed elsewhere count as decoded (header read)
+                    nj.mac.on_rx_end(j in ok or (frame.dst != j and frame.dst != BROADCAST
+                                                 and not nj.overhears))
 
     def node_died(self, j):
         rec = self.locked[j]
