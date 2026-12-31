@@ -12,5 +12,5 @@
                "speed_min_mps": 0.5, "speed_max_mps": 1.5, "pause_s": 10.0,
                "decorrelation_distance_m": 20.0},
   "traffic": {"model": "periodic", "interval": 5.0, "payload_bytes": 20, "destination": "sink"},
-  "protocol": {"beacon_interval": 5.0, "report_interval": 5.0, "rule_idle_timeout": 30}
+  "protocol": {"beacon_interval": 30.0, "report_interval": 30.0, "rule_idle_timeout": 30}
 }

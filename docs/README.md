@@ -15,7 +15,7 @@
 
 | | |
 |---|---|
-| [`cli.mp4`](media/cli.mp4) | the command line: list controllers, run an experiment, record a replay (22 s) |
+| [`cli.mp4`](media/cli.mp4) | the command line: list controllers, run an experiment, record a replay (21 s) |
 | [`player.mp4`](media/player.mp4) | using the replay player: play, speed, seek, results (30 s) |
 | [`testbed_faults.mp4`](media/testbed_faults.mp4) | a test-bed run: regional crash, pulsed jammer, controller outage, selective forwarding (73 s) |
 | [`dynamic_links.mp4`](media/dynamic_links.mp4) | walking nodes and time-varying links |

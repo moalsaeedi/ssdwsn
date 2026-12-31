@@ -49,6 +49,13 @@ optionally, a `duration` (s) after which the action is undone.
 
 Sinks are never picked unless the event has `include_sinks: true`.
 
+The controller learns about a failure only from the reports that stop
+arriving: it drops a node from its view after 3.5 report intervals. That is
+105 s with the 30 s report period of the example scenarios, and 17.5 s with
+5 s. Lower `protocol.report_interval` to study faster detection, at the cost
+of more control traffic (see
+[Scale and run time](SIMULATOR.md#scale-and-run-time)).
+
 Attackers keep sending their own reports normally, so the controller cannot see
 them unless a proposal detects them. That is what makes the attack events
 useful for evaluating detection and trust schemes.
@@ -150,7 +157,7 @@ Run every controller on the same seeds (the default) and read the **paired**
 differences: they remove the variation that both controllers share, so they
 detect smaller effects. In `testbed_faults.json` with five seeds, for example,
 link-quality routing with path repair and shortest-path routing deliver
-0.814 ± 0.051 and 0.821 ± 0.039 of the data. The paired difference is
-−0.006 ± 0.030, which is not significant: on this grid, neither proposal is
+0.828 ± 0.050 and 0.838 ± 0.043 of the data. The paired difference is
+−0.010 ± 0.028, which is not significant: on this grid, neither proposal is
 more resilient. Five seeds are a minimum. Add seeds until the confidence
 intervals are narrow enough to answer your question.

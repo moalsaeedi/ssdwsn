@@ -127,6 +127,6 @@ replay.render_video("replay.html", "replay.mp4", seconds=45)
 
 The player stores every frame start (ACKs excluded), every data packet and a
 state sample every 0.5 s. The 49-node, 20-minute `testbed_faults` player is
-1.6 MB, and the 30-minute low-power-listening one is 5 MB, because LPL repeats
+about 1 MB, and the 30-minute low-power-listening one is 5 MB, because LPL repeats
 every frame. Very long or very large runs make big files. Shorten `sim_time` or record a smaller
 scenario to keep the player responsive.

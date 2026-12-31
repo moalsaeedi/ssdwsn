@@ -285,9 +285,11 @@
 
     // banner or legend
     if (!S.up) {
-      rrect(MAP.x + MAP.w / 2 - 330, MAP.y + MAP.h - 64, 660, 44, 10, "rgba(70,56,16,0.94)", C.outage);
-      text("controller unreachable: nodes keep forwarding on the rules they already have", MAP.x + MAP.w / 2,
-        MAP.y + MAP.h - 36, 17, "#fff1c9", { align: "center" });
+      const msg = "controller unreachable: nodes keep forwarding on the rules they already have";
+      g.font = "17px " + FONT;
+      const bw = Math.min(MAP.w - 40, g.measureText(msg).width + 48);
+      rrect(MAP.x + MAP.w / 2 - bw / 2, MAP.y + MAP.h - 64, bw, 44, 10, "rgba(70,56,16,0.94)", C.outage);
+      text(msg, MAP.x + MAP.w / 2, MAP.y + MAP.h - 36, 17, "#fff1c9", { align: "center" });
       return;
     }
     const items = [];

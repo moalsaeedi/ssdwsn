@@ -8,5 +8,6 @@
   "controllers": ["link-quality", "energy-aware"],
   "topology": {"type": "grid", "nodes": 36, "spacing": 30},
   "traffic": {"model": "periodic", "interval": 2.0},
-  "energy": {"initial_energy_j": 5.0, "count_mcu": false, "listen_duty_cycle": 0.05}
+  "energy": {"initial_energy_j": 5.0, "count_mcu": false, "listen_duty_cycle": 0.05},
+  "protocol": {"beacon_interval": 30.0, "report_interval": 30.0}
 }

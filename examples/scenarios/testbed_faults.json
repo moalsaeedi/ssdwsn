@@ -9,7 +9,7 @@
   "topology": {"type": "grid", "nodes": 49, "spacing": 30, "sink_position": "center"},
   "radio": {"propagation": "log_normal_shadowing", "path_loss_exponent": 3.0, "shadowing_std_db": 4.0},
   "traffic": {"model": "periodic", "interval": 5.0, "payload_bytes": 20, "destination": "sink"},
-  "protocol": {"beacon_interval": 5.0, "report_interval": 5.0, "rule_idle_timeout": 30, "rule_hard_timeout": 120},
+  "protocol": {"beacon_interval": 30.0, "report_interval": 30.0, "rule_idle_timeout": 30, "rule_hard_timeout": 120},
   "events": [
     {"at": 300, "action": "fail", "region": [150, 150, 40], "duration": 180},
     {"at": 500, "action": "jammer", "position": [45, 45], "power_dbm": 0, "duration": 120, "period": 2.0, "on_time": 0.5},

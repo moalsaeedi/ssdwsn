@@ -389,7 +389,7 @@ The table below was made with `python examples/scalability.py`. Each size is
 with more sinks for larger networks. Every run uses the link-quality
 controller, seed 1, and simulates 300 s (120 s warm-up) on one core of a
 4-core cloud VM (Python 3.13). Beacons and reports are sent every 5 s (the
-default) or every 30 s.
+simulator's default) or every 30 s (the period of every example scenario).
 
 | nodes | sinks | area (m) | run time, 5 s periods | data PDR | report PDR | control/data frames | run time, 30 s periods | data PDR | report PDR | control/data frames |
 |---|---|---|---|---|---|---|---|---|---|---|

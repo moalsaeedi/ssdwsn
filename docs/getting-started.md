@@ -7,7 +7,7 @@ same result.
 
 <p align="center">
   <a href="media/cli.mp4"><img src="media/cli.gif" width="880" alt="Terminal session: list controllers, run an experiment, record a replay"></a><br>
-  <sub>The command line in 22 seconds (real output, waits shortened): <a href="media/cli.mp4">MP4</a></sub>
+  <sub>The command line in 21 seconds (real output, waits shortened): <a href="media/cli.mp4">MP4</a></sub>
 </p>
 
 ## 1. Install
@@ -45,17 +45,17 @@ topology, shadowing and traffic. The output has two parts.
 
 ```
 metric                   shortest-path           link-quality            energy-aware
-pdr                      0.9572 ± 0.0056         0.9622 ± 0.0072         0.9595 ± 0.0050
-delay_mean_ms            10.5 ± 3.3              10.6 ± 4.7              10.7 ± 3.1
-throughput_bps           1470.3 ± 10.5           1477.9 ± 9.7            1473.9 ± 9.3
-energy_comm_mean_j       1.61 ± 0.28             1.62 ± 0.28             1.62 ± 0.28
-control_frames           18876 ± 2833            18835 ± 2910            18896 ± 2845
+pdr                      0.97988 ± 0.00496       0.97949 ± 0.00074       0.97949 ± 0.00074
+delay_mean_ms            9.0 ± 2.1               11.0 ± 4.8              11.0 ± 4.8
+throughput_bps           1505.6 ± 5.6            1504.8 ± 2.2            1504.8 ± 2.2
+energy_comm_mean_j       0.79 ± 0.17             0.80 ± 0.16             0.80 ± 0.16
+control_frames           3139 ± 490              3155 ± 481              3155 ± 481
 ...
 paired difference vs shortest-path (mean ± 95% CI over seeds, * = significant):
-  pdr                    link-quality: +0.0050 ± 0.0087   energy-aware: +0.0023 ± 0.0094
-  delay_mean_ms          link-quality: +0.0 ± 4.6   energy-aware: +0.2 ± 1.0
-  energy_comm_mean_j     link-quality: +0.0096 ± 0.0188   energy-aware: +0.0054 ± 0.0075
-  control_frames         link-quality: -41 ± 123   energy-aware: +20 ± 16*
+  pdr                    link-quality: -0.0004 ± 0.0054   energy-aware: -0.0004 ± 0.0054
+  delay_mean_ms          link-quality: +2.0 ± 3.0   energy-aware: +2.0 ± 3.0
+  energy_comm_mean_j     link-quality: +0.013 ± 0.012*   energy-aware: +0.013 ± 0.012*
+  control_frames         link-quality: +16 ± 30   energy-aware: +16 ± 30
 ```
 
 * The table gives the mean over seeds ± the 95 % confidence interval
@@ -63,9 +63,15 @@ paired difference vs shortest-path (mean ± 95% CI over seeds, * = significant):
 * The paired differences compare each controller with the first one (the
   baseline) seed by seed. `*` marks a difference whose 95 % CI excludes zero.
   Pairing removes the seed-to-seed variation that both controllers share, so
-  it detects smaller effects than comparing the two means. Here, energy-aware
-  routing sends 20 ± 16 more control frames than shortest-path; no other
-  difference is significant with three seeds.
+  it detects smaller effects than comparing the two means. Here, both ETX
+  controllers spend 0.013 ± 0.012 J more radio energy per node than
+  shortest-path; no other difference is significant with three seeds.
+* Link-quality and energy-aware routing give identical results here, and
+  that is a property of the scenario. Routes are computed when a node misses
+  in its flow table. In `grid49` that happens soon after the start, while
+  every node still has almost the same energy, and traffic every 5 s keeps
+  the rules alive afterwards. With `--set protocol.rule_hard_timeout=60`,
+  routes are recomputed every minute and the two controllers differ.
 
 Add `-o results/grid49` to write `runs.csv`, `summary.csv`, `summary.json`,
 `summary.txt`, `config.json` and per-run time series.
@@ -108,6 +114,11 @@ python -m ssdwsn.sim run -c examples/scenarios/random100.json \
 | `lpl_grid49.json` | ContikiMAC-style low-power listening |
 | `dynamic_links.json` | time-varying links and walking nodes |
 | `testbed_faults.json` | regional crash, pulsed jammer, controller outage, selective forwarding |
+
+All of them send beacons and reports every 30 s (`protocol.beacon_interval`,
+`protocol.report_interval`). The simulator's default is 5 s, which costs
+four to six times as many control frames in these scenarios and makes larger networks collapse:
+see [Scale and run time](SIMULATOR.md#scale-and-run-time).
 
 ## 5. Sweeps, traces and the Python API
 

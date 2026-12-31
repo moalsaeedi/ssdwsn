@@ -7,5 +7,5 @@
   "topology": {"type": "grid", "nodes": 49, "spacing": 30, "sink_position": "center"},
   "radio": {"propagation": "log_normal_shadowing", "path_loss_exponent": 3.0, "shadowing_std_db": 4.0},
   "traffic": {"model": "periodic", "interval": 5.0, "payload_bytes": 20, "destination": "sink"},
-  "protocol": {"beacon_interval": 5.0, "report_interval": 5.0, "rule_idle_timeout": 30}
+  "protocol": {"beacon_interval": 30.0, "report_interval": 30.0, "rule_idle_timeout": 30}
 }

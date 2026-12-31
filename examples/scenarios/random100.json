@@ -7,5 +7,6 @@
   "topology": {"type": "random", "nodes": 100, "width": 250, "height": 250, "sink_position": "center"},
   "radio": {"propagation": "log_normal_shadowing", "shadowing_std_db": 4.0, "fading_std_db": 2.0},
   "traffic": {"model": "poisson", "interval": 10.0, "payload_bytes": 20},
-  "energy": {"initial_energy_j": 100.0}
+  "energy": {"initial_energy_j": 100.0},
+  "protocol": {"beacon_interval": 30.0, "report_interval": 30.0}
 }
