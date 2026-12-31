@@ -261,6 +261,8 @@ class ControllerAPI:
     def __init__(self, network):
         self._net = network
         self.p = network.cfg.protocol
+        #: routes installed with install_path: (first, last) -> [n0, ..., dst]
+        self.routes = {}
 
     @property
     def now(self):
@@ -314,6 +316,7 @@ class ControllerAPI:
         """
         if not path or len(path) < 2:
             return False
+        self.routes[(path[0], path[-1])] = list(path)
         idle = self.p.rule_idle_timeout if idle_timeout is None else idle_timeout
         sinks = self._net.sinks
         if method == "auto":
@@ -354,6 +357,11 @@ class Controller:
     control_interval = None
     #: assume radio links are symmetric when only one direction was reported
     assume_symmetric = True
+    #: re-route installed paths as soon as a report shows one of their links
+    #: gone (proactive repair; the SDN-WISE baseline only reacts to table
+    #: misses, so a busy flow keeps a bad route until its rules expire).
+    #: Set per run with controller_params, e.g. {"link-quality": {"repair_paths": true}}
+    repair_paths = False
 
     def __init__(self, **params):
         self.params = params
@@ -431,6 +439,30 @@ class Controller:
             return
         self.view.update_from_report(idx, rp)
         self.on_report(idx)
+        if self.repair_paths:
+            self._repair_routes(idx)
+
+    def _repair_routes(self, node):
+        """Re-route every installed path that uses a link of ``node`` that is
+        no longer in the view."""
+        for key, path in list(self.api.routes.items()):
+            if node not in path:
+                continue
+            k = path.index(node)
+            hops = []
+            if k + 1 < len(path):
+                hops.append((node, path[k + 1]))
+            if k > 0:
+                hops.append((path[k - 1], node))
+            if all(self.view.rssi(u, v) is not None for u, v in hops):
+                continue
+            route = self.compute_route(path[0], path[-1])
+            self._net.metrics.event("route_repair")
+            if route is None or len(route) < 2:
+                del self.api.routes[key]
+                continue
+            if route != path:
+                self.api.install_path(route)
 
     def _reassemble(self, rq):
         total = rq.getTotal()

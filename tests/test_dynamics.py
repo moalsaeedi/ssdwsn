@@ -77,3 +77,30 @@ def test_network_keeps_delivering_with_mobile_nodes():
     s = Network(cfg, "link-quality", seed=5).run()
     assert s["link_changes"] > 0
     assert s["pdr"] > 0.5
+
+
+def test_hard_timeout_expires_busy_rules():
+    from ssdwsn.sim.flowtable import FlowTable
+    from ssdwsn.sim.node import dst_rule
+    from ssdwsn.data.addr import Addr
+    ft = FlowTable(10, hard_timeout=20.0)
+    entry = dst_rule(Addr(5), Addr(2), 30.0)
+    ft.insert(entry, 0.0, 30.0)
+    rule = ft.rules[0]
+    for t in range(1, 21):
+        rule.last_match = float(t)        # matched every second: idle never fires
+        assert not rule.expired(float(t), ft.hard_timeout)
+    assert rule.expired(20.5, ft.hard_timeout)
+    ft.insert(entry, 20.5, 30.0)          # re-installation restarts the lifetime
+    assert not ft.rules[0].expired(21.0, ft.hard_timeout)
+
+
+def test_path_repair_improves_delivery_on_changing_links():
+    cfg = _cfg(**{"dynamics.shadowing_std_db": 5.0, "dynamics.coherence_time_s": 30.0,
+                  "traffic.interval": 5.0, "sim_time": 400})
+    base = Network(cfg, "link-quality", seed=6)
+    s0 = base.run()
+    rep = Network(cfg.copy(controller_params={"link-quality": {"repair_paths": True}}), "link-quality", seed=6)
+    s1 = rep.run()
+    assert rep.metrics.events.get("route_repair", 0) > 0
+    assert s1["pdr"] > s0["pdr"]

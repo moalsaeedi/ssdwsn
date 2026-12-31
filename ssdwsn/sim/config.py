@@ -179,8 +179,6 @@ class ProtocolConfig:
     #: node) or "sync" (every node fires at the same instant, as the legacy
     #: SSDWSN timers do; combine with jitter=0 to keep them aligned)
     timer_phase: str = "random"
-    #: time of the first beacon / report (s); None = protocol default
-    #: (beacons within the first period, reports after the first beacon round)
     #: "broadcast" (one frame, no ACK) or "fanout": one acknowledged unicast
     #: copy per known neighbour that is not closer to the sink, as the SSDWSN
     #: emulator does (a node without neighbours still broadcasts)
@@ -189,6 +187,8 @@ class ProtocolConfig:
     #: instead of beacon-driven parent selection (isolates MAC/PHY effects,
     #: matches static-route reference set-ups such as the ns-3 cross-check)
     static_routes: bool = False
+    #: time of the first beacon / report (s); None = protocol default
+    #: (beacons within the first period, reports after the first beacon round)
     beacon_start: Optional[float] = None
     report_start: Optional[float] = None
     #: neighbour entries expire if no beacon was heard for this many beacon intervals
@@ -202,6 +202,10 @@ class ProtocolConfig:
     flow_table_eviction: str = "none"
     #: idle timeout of controller-installed rules (s); 0 = permanent
     rule_idle_timeout: float = 30.0
+    #: hard lifetime of controller-installed rules (s) counted from the last
+    #: (re)installation, like the SDN-WISE entry TTL; 0 = none. Bounds how long
+    #: a busy flow can keep using a route that has gone bad.
+    rule_hard_timeout: float = 0.0
     ttl: int = 100
     #: packets waiting for a controller answer after a table miss
     pending_buffer_size: int = 10
