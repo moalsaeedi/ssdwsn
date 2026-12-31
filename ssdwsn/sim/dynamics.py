@@ -34,6 +34,7 @@ class LinkDynamics:
         self.link_changes = 0
         if not self.enabled:
             return
+        self.links.dynamic_apply = self._apply
         self.rng = self.sim.rng("dynamics")
         self.mrng = self.sim.rng("mobility")
         self.temporal = {}                    # (i, j) -> x

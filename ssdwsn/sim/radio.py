@@ -187,6 +187,10 @@ class LinkModel:
         # pairs whose power can change during the run (dynamics): their static
         # (location) shadowing is kept: tracked[(i, j)] = [s_ij, s_ji], i < j
         self.tracked = {}
+        #: extra attenuation (dB) of directed links (scenario events)
+        self.extra = {}
+        self._orig = {}
+        self.dynamic_apply = None
         track_all = dynamics is not None and dynamics.mobility != "none"
         margin = (4.0 * dynamics.shadowing_std_db
                   if dynamics is not None and dynamics.shadowing_std_db > 0 else None)
@@ -215,14 +219,40 @@ class LinkModel:
         """Re-evaluate the mean power of link i<->j at distance ``d`` with total
         shadowing ``s_ij`` (i->j) and ``s_ji`` (j->i)."""
         loss = self.loss_fn(d, self.cfg)
+        extra = self.extra
         for a, b, s in ((i, j, s_ij), (j, i, s_ji)):
-            p = self.eirp - loss - s
+            p = self.eirp - loss - s - extra.get((a, b), 0.0)
             if p >= self.floor:
                 self.power[a][b] = p
                 self.distance[a][b] = d
             else:
                 self.power[a].pop(b, None)
                 self.distance[a].pop(b, None)
+
+    def attenuate(self, i, j, db):
+        """Add ``db`` of loss to the directed link i -> j (negative to undo)."""
+        key = (i, j)
+        total = self.extra.get(key, 0.0) + db
+        if abs(total) < 1e-9:
+            self.extra.pop(key, None)
+        else:
+            self.extra[key] = total
+        pair = (min(i, j), max(i, j))
+        if pair in self.tracked and self.dynamic_apply is not None:
+            self.dynamic_apply([pair])
+            return
+        if key not in self._orig:
+            self._orig[key] = (self.power[i].get(j), self.distance[i].get(j))
+        p0, d0 = self._orig[key]
+        if p0 is None:
+            return
+        p = p0 - self.extra.get(key, 0.0)
+        if p >= self.floor:
+            self.power[i][j] = p
+            self.distance[i][j] = d0
+        else:
+            self.power[i].pop(j, None)
+            self.distance[i].pop(j, None)
 
     def rx_power(self, i, j):
         return self.power[i].get(j, -math.inf)

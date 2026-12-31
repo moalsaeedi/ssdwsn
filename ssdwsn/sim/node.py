@@ -26,7 +26,7 @@ from ssdwsn.openflow.packet import (AggrPacket, BeaconPacket, ConfigPacket, Conf
 from ssdwsn.openflow.window import Window
 from ssdwsn.openflow.action import ForwardUnicastAction
 from ssdwsn.sim.channel import BROADCAST
-from ssdwsn.sim.energy import OFF, EnergyModel
+from ssdwsn.sim.energy import LISTEN, OFF, EnergyModel
 from ssdwsn.sim.flowtable import FlowTable
 from ssdwsn.sim.mac import LplMac, Mac
 from ssdwsn.util.constants import Constants as ct
@@ -114,15 +114,27 @@ class SimNode:
         self.alive = True
         lpl = cfg.mac.duty_cycle == "lpl"
         self.energy = EnergyModel(cfg.energy, initial_energy_j, mains=is_sink, duty_cycled_mac=lpl)
-        mac_cls = LplMac if lpl else Mac
-        self.mac = mac_cls(self, self.sim, network.channel, cfg.mac, cfg.radio, self.metrics)
+        self.epoch = 0
+        self.request_id = 0
+        self.rng = self.sim.rng("node:%d" % idx)
+        self.parent_changes = 0
+        #: data packets of other nodes this node has handled (forwarded or dropped)
+        self.forwarded = 0
+        self._reset_state()
+
+    def _reset_state(self):
+        """Volatile state (lost on a reboot): MAC, flow table, neighbours, timers."""
+        cfg = self.cfg
+        mac_cls = LplMac if cfg.mac.duty_cycle == "lpl" else Mac
+        self.radio_on = True
+        self.mac = mac_cls(self, self.sim, self.net.channel, cfg.mac, cfg.radio, self.metrics)
         self.flow_table = FlowTable(self.p.flow_table_size, getattr(self.p, "flow_table_eviction", "none"),
                                     getattr(self.p, "rule_hard_timeout", 0.0))
         self.status = bytearray(256)
         self.neighbors = {}
-        self.hops = 0 if is_sink else NO_ROUTE
+        self.hops = 0 if self.is_sink else NO_ROUTE
         self.parent = None
-        self.sink = idx if is_sink else None
+        self.sink = self.idx if self.is_sink else None
         self.report_interval = self.p.report_interval
         self.beacon_interval = self.p.beacon_interval
         self.is_aggregator = False
@@ -130,9 +142,8 @@ class SimNode:
         self._aggr_timer = None
         self.pending = {}
         self.last_request = {}
-        self.request_id = 0
-        self.rng = self.sim.rng("node:%d" % idx)
-        self.parent_changes = 0
+        if self.static_parent and getattr(self, "_static_route", None):
+            self.parent, self.hops, self.sink = self._static_route
 
     # ------------------------------------------------------------------
     # life cycle
@@ -151,10 +162,11 @@ class SimNode:
                 r0 = self.rng.uniform(0.5, 1.0) * self.report_interval + self.beacon_interval
             else:
                 r0 = p.report_start + self.rng.uniform(0, self.report_interval)
-        self.sim.schedule(b0, self._beacon_timer)
+        e = self.epoch
+        self.sim.schedule(b0, self._beacon_timer, e)
         if not self.is_sink:
-            self.sim.schedule(r0, self._report_timer)
-        self.sim.schedule(self.beacon_interval, self._maintenance_timer)
+            self.sim.schedule(r0, self._report_timer, e)
+        self.sim.schedule(self.beacon_interval, self._maintenance_timer, e)
         self.mac.start()
 
     def _jitter(self, t):
@@ -188,11 +200,57 @@ class SimNode:
         self.metrics.on_death(self.idx)
         self.net.on_node_death(self)
 
+    def fail(self, reason="node_failed"):
+        """Crash (hardware/software fault): the node stops and loses its RAM
+        (flow table, neighbours, queues) but keeps its battery. ``recover()``
+        reboots it. Not counted as an energy death."""
+        if not self.alive:
+            return False
+        self.alive = False
+        self.failed = True
+        self.epoch += 1
+        now = self.sim.now
+        self.energy.set_state(OFF, now)
+        for frame in self.mac.flush():
+            self._account_lost(frame, reason)
+        for q in self.pending.values():
+            for _, uid, _ in q:
+                self.metrics.on_drop(uid, reason)
+        self.pending.clear()
+        self._aggr = []
+        self.net.channel.node_died(self.idx)
+        self.metrics.event("node_failed")
+        return True
+
+    def recover(self):
+        """Reboot a failed node (cold start: it rediscovers its neighbours)."""
+        if self.alive or not self.failed or self.energy.depleted(self.sim.now):
+            return False
+        self.failed = False
+        self.alive = True
+        self.energy.set_state(LISTEN, self.sim.now)
+        self._reset_state()
+        self.start()
+        self.metrics.event("node_recovered")
+        return True
+
+    def _attack_drops(self, is_data):
+        """Misbehaviour of a compromised forwarder (events: attack)."""
+        a = self.attack
+        if not is_data and not a.get("control", False):
+            return False
+        prob = 1.0 if a["type"] in ("blackhole", "sinkhole") else float(a.get("drop_probability", 0.5))
+        if prob >= 1.0:
+            return True
+        if self._attack_rng is None:
+            self._attack_rng = self.sim.rng("attack:%d" % self.idx)
+        return self._attack_rng.random() < prob
+
     # ------------------------------------------------------------------
     # timers
     # ------------------------------------------------------------------
-    def _beacon_timer(self):
-        if not self.alive:
+    def _beacon_timer(self, epoch=0):
+        if not self.alive or epoch != self.epoch:
             return
         fanout = self.p.beacon_mode == "fanout"
         if self.is_sink or self.parent is not None:
@@ -203,7 +261,10 @@ class SimNode:
         else:
             sink_addr = None
         if sink_addr is not None:
-            b = BeaconPacket(net=self.p.net_id, src=self.addr, dst=sink_addr, distance=min(self.hops, NO_ROUTE),
+            dist = min(self.hops, NO_ROUTE)
+            if self.attack is not None and self.attack["type"] == "sinkhole" and self.parent is not None:
+                dist = 0            # lie: "I am a sink"
+            b = BeaconPacket(net=self.p.net_id, src=self.addr, dst=sink_addr, distance=dist,
                              battery=self._energy_field(), pos=self._pos_field(), intfType=0,
                              sensorType=0, port=self.idx & 0xFFFF)
             b.setTS(self.sim.now)
@@ -216,10 +277,10 @@ class SimNode:
             else:
                 b.setNxh(Addr(ct.BROADCAST_ADDR))
                 self._mac_send(b, BROADCAST, None)
-        self.sim.schedule(self._jitter(self.beacon_interval), self._beacon_timer)
+        self.sim.schedule(self._jitter(self.beacon_interval), self._beacon_timer, epoch)
 
-    def _report_timer(self):
-        if not self.alive:
+    def _report_timer(self, epoch=0):
+        if not self.alive or epoch != self.epoch:
             return
         self.metrics.on_report_generated()
         if self.parent is not None:
@@ -228,10 +289,10 @@ class SimNode:
                 self._aggregate(rp)
             else:
                 self.send_up(rp)
-        self.sim.schedule(self._jitter(self.report_interval), self._report_timer)
+        self.sim.schedule(self._jitter(self.report_interval), self._report_timer, epoch)
 
-    def _maintenance_timer(self):
-        if not self.alive:
+    def _maintenance_timer(self, epoch=0):
+        if not self.alive or epoch != self.epoch:
             return
         now = self.sim.now
         timeout = self.p.neighbor_timeout_beacons * max(self.beacon_interval, self.p.beacon_interval)
@@ -241,7 +302,7 @@ class SimNode:
         if stale:
             self._select_parent()
         self.flow_table.expire(now)
-        self.sim.schedule(self.beacon_interval, self._maintenance_timer)
+        self.sim.schedule(self.beacon_interval, self._maintenance_timer, epoch)
 
     # ------------------------------------------------------------------
     # packet construction helpers
@@ -341,6 +402,12 @@ class SimNode:
     radio_on = True
     #: True when the parent is fixed (protocol.static_routes)
     static_parent = False
+    #: crashed by a scenario event (see fail/recover)
+    failed = False
+    #: misbehaviour installed by a scenario "attack" event:
+    #: {"type": blackhole | selective_forwarding | sinkhole, "drop_probability": p, "control": bool}
+    attack = None
+    _attack_rng = None
 
     def on_overhear(self, frame, rssi):
         pass
@@ -449,6 +516,12 @@ class SimNode:
         if p.getDst() == self.addr:
             if p.getType() == ct.DATA:
                 self.metrics.on_delivered(uid, self.p.ttl - p.getTtl(), max(0, p.getPayloadSize()))
+            return
+        if p.getSrc() != self.addr and p.getType() == ct.DATA:
+            self.forwarded += 1
+        if self.attack is not None and p.getSrc() != self.addr and self._attack_drops(p.getType() == ct.DATA):
+            self.metrics.on_drop(uid, "attack")
+            self.metrics.event("attack_drop")
             return
         rule = self.flow_table.lookup(p.toIntArray(), self.status, self.sim.now)
         if rule is not None:
@@ -564,6 +637,10 @@ class SimNode:
             if ptype == ct.REPORT:
                 self.metrics.on_report_delivered(self.sim.now - pk.getTS())
             self.net.to_controller(pk, self.idx)
+            return
+        if self.attack is not None and self._attack_drops(False):
+            self.metrics.on_control_drop("attack")
+            self.metrics.event("attack_drop")
             return
         if ptype == ct.REPORT and self.is_aggregator:
             self._aggregate(ReportPacket(bytearray(data)))

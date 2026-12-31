@@ -5,6 +5,9 @@
     python -m ssdwsn.sim run  -c scenario.json --controllers shortest-path my-proposal \\
                               --plugin examples/my_controller.py --seeds 1 2 3 4 5 -j 4 -o results/exp1
     python -m ssdwsn.sim run  --set topology.nodes=100 --set traffic.interval=2
+    python -m ssdwsn.sim run  -c scenario.json --trace traces/      # JSONL packet traces
+    python -m ssdwsn.sim sweep -c scenario.json --param traffic.interval --values 1 2 5 10 \
+                               --controllers shortest-path link-quality -j 8 -o sweep.csv
 """
 
 import argparse
@@ -15,7 +18,7 @@ import sys
 from ssdwsn.sim.config import SimConfig, set_path
 from ssdwsn.sim.controller import CONTROLLERS
 from ssdwsn.sim.experiment import (KEY_METRICS, format_table, load_plugins, paired_comparison,
-                                   run_experiment)
+                                   run_experiment, run_sweep, write_sweep_csv)
 
 
 def _parse_value(v):
@@ -44,6 +47,20 @@ def main(argv=None):
     run.add_argument("-o", "--out", help="output directory (csv/json results)")
     run.add_argument("--metrics", nargs="+", help="metrics to print")
     run.add_argument("--no-series", action="store_true", help="do not keep time series")
+    run.add_argument("--trace", metavar="DIR", help="write a JSON Lines packet trace per run to DIR")
+
+    sw = sub.add_parser("sweep", help="repeat the experiment over values of one parameter")
+    sw.add_argument("-c", "--config", help="scenario JSON file")
+    sw.add_argument("--param", required=True, help="dotted configuration key, e.g. traffic.interval")
+    sw.add_argument("--values", nargs="+", required=True, help="values (JSON literals)")
+    sw.add_argument("--controllers", nargs="+", help="controllers to compare")
+    sw.add_argument("--seeds", nargs="+", type=int, help="seeds")
+    sw.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value")
+    sw.add_argument("--plugin", action="append", default=[], help="module or .py file registering controllers")
+    sw.add_argument("-j", "--jobs", type=int, default=1, help="parallel processes")
+    sw.add_argument("-o", "--out", help="CSV file (long format) for the results")
+    sw.add_argument("--metrics", nargs="+", default=["pdr", "delay_mean_ms", "energy_mean_j"],
+                    help="metrics to print")
     args = ap.parse_args(argv)
 
     if args.cmd == "list":
@@ -67,8 +84,31 @@ def main(argv=None):
                  s["energy_mean_j"], s.get("wall_time_s", math.nan)), file=sys.stderr)
 
     controllers = args.controllers or cfg.controllers
+    if args.cmd == "sweep":
+        load_plugins(args.plugin)
+        try:
+            set_path(cfg.copy(), args.param, None)
+        except (KeyError, AttributeError):
+            ap.error("unknown configuration key %r" % args.param)
+        values = [_parse_value(v) for v in args.values]
+        results = run_sweep(cfg, args.param, values, controllers, args.seeds, jobs=args.jobs,
+                            plugins=args.plugin, progress=progress)
+        for m in args.metrics:
+            print("\n%s vs %s" % (m, args.param))
+            print("%-12s " % args.param + " ".join("%-24s" % c for c in controllers))
+            for v, _, summary in results:
+                cells = []
+                for c in controllers:
+                    st = summary.get(c, {}).get(m)
+                    cells.append("%-24s" % ("n/a" if st is None else "%.4g ± %.3g" % (st["mean"], st["ci95"] if st["ci95"] == st["ci95"] else 0)))
+                print("%-12s " % v + " ".join(cells))
+        if args.out:
+            write_sweep_csv(args.out, args.param, results)
+            print("\nresults written to %s" % args.out)
+        return 0
     runs, summary = run_experiment(cfg, controllers, args.seeds, jobs=args.jobs, plugins=args.plugin,
-                                   out_dir=args.out, keep_series=not args.no_series, progress=progress)
+                                   out_dir=args.out, keep_series=not args.no_series, progress=progress,
+                                   trace_dir=args.trace)
     print(format_table(summary, args.metrics))
     if len(controllers) > 1:
         base = controllers[0]
@@ -80,6 +120,8 @@ def main(argv=None):
             print("  %-22s %s" % (m, "   ".join(cells)))
     if args.out:
         print("\nresults written to %s" % args.out)
+    if args.trace:
+        print("packet traces written to %s" % args.trace)
     return 0
 
 
