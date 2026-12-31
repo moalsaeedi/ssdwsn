@@ -116,7 +116,8 @@ class SimNode:
         self.energy = EnergyModel(cfg.energy, initial_energy_j, mains=is_sink, duty_cycled_mac=lpl)
         mac_cls = LplMac if lpl else Mac
         self.mac = mac_cls(self, self.sim, network.channel, cfg.mac, cfg.radio, self.metrics)
-        self.flow_table = FlowTable(self.p.flow_table_size, getattr(self.p, "flow_table_eviction", "none"))
+        self.flow_table = FlowTable(self.p.flow_table_size, getattr(self.p, "flow_table_eviction", "none"),
+                                    getattr(self.p, "rule_hard_timeout", 0.0))
         self.status = bytearray(256)
         self.neighbors = {}
         self.hops = 0 if is_sink else NO_ROUTE

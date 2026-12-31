@@ -53,14 +53,18 @@ class Rule:
         self.key = windows_key(entry)
         self.order = order
 
-    def expired(self, now):
+    def expired(self, now, hard=0.0):
+        if hard and self.idle_timeout and now - self.installed > hard:
+            return True
         return bool(self.idle_timeout) and (now - self.last_match) > self.idle_timeout
 
 
 class FlowTable:
-    def __init__(self, capacity, eviction="none"):
+    def __init__(self, capacity, eviction="none", hard_timeout=0.0):
         self.capacity = capacity
         self.eviction = eviction
+        #: lifetime (s) of non-permanent rules since their (re)installation
+        self.hard_timeout = hard_timeout
         self.rules = []
         self._order = 0
 
@@ -78,6 +82,7 @@ class FlowTable:
             if r.key == key:
                 r.entry = entry
                 r.last_match = now
+                r.installed = now
                 r.idle_timeout = idle_timeout
                 return "updated"
         status = "inserted"
@@ -106,8 +111,9 @@ class FlowTable:
 
     def lookup(self, packet_bytes, status, now):
         best = None
+        hard = self.hard_timeout
         for r in self.rules:
-            if r.expired(now):
+            if r.expired(now, hard):
                 continue
             windows = r.entry.getWindows()
             if all(window_matches(w, packet_bytes, status) for w in windows):
@@ -119,4 +125,5 @@ class FlowTable:
         return best
 
     def expire(self, now):
-        return self.remove_where(lambda r: r.expired(now))
+        hard = self.hard_timeout
+        return self.remove_where(lambda r: r.expired(now, hard))
