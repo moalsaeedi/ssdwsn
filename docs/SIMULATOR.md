@@ -12,12 +12,26 @@ root, the `mac802154_hwsim` kernel module and one process per node, and it
 measures time with the wall clock, so its results depend on the host's load. The
 simulator runs on any OS with Python ≥ 3.9 and needs only the standard library
 (numpy is optional, for the RL environment). The same seed always gives the
-same result. One run of a 100-node, 10-minute scenario takes about 15 s on one
-core, and `-j N` runs controllers and seeds in parallel.
+same result. One run of a 100-node, 10-minute scenario takes about 10–15 s on
+one core (more with low-power listening), and `-j N` runs controllers and
+seeds in parallel.
 
 It reuses the emulator's SDN-WISE classes (`ssdwsn.openflow.packet`, `entry`,
 `window`, `action`), so rules and packets are byte-compatible with the
 emulator.
+
+Features at a glance:
+
+| area | what is modelled |
+|---|---|
+| PHY | path-loss models incl. unit disk; static, temporally correlated and per-frame shadowing; chunk-wise SINR with the O-QPSK BER; co-channel rejection; half duplex |
+| MAC | 802.15.4 CSMA/CA with ACKs, retries and IFS, or ContikiMAC-style low-power listening with phase lock |
+| mobility | random waypoint, with location shadowing that decorrelates as nodes move |
+| data plane | SDN-WISE beacons, reports, aggregation, requests, OPEN_PATH/CONFIG, windowed flow table with idle and hard timeouts |
+| control plane | report-based `NetworkView`, in-band `ControllerAPI`, plug-in controllers, opt-in path repair, Gymnasium-style RL env |
+| energy | MICAz state currents, sleep state, constant or solar harvesting |
+| test bed | scheduled node crashes and reboots, regional failures, controller outages, jammers, link degradation, blackhole/selective-forwarding/sinkhole attackers, packet traces, parameter sweeps |
+| validation | analytical PER tests and a replay of an ns-3.41 lr-wpan study (`validation/simulator/NS3_CROSSCHECK.md`) |
 
 ## Quick start
 
@@ -45,6 +59,29 @@ Override any configuration value without editing files:
 python -m ssdwsn.sim run -c examples/scenarios/random100.json \
     --set topology.nodes=150 --set traffic.interval=2 --seeds 1 2 3 4 5
 ```
+
+Sweep one parameter (every value × controller × seed), with a long-format CSV:
+
+```bash
+python -m ssdwsn.sim sweep -c examples/scenarios/grid49.json --param traffic.interval \
+    --values 1 2 5 10 --controllers shortest-path link-quality --seeds 1 2 3 -j 8 -o sweep.csv
+```
+
+Write a JSON Lines packet trace per run with `run --trace DIR`, or
+`Network(cfg, ctrl, seed, trace="run.jsonl")`. The record types are listed in
+`ssdwsn/sim/trace.py`: `tx`, `collision`, `corrupt`, `mac_fail`, `gen`,
+`deliver`, `drop`, `ctrl_in`, `ctrl_out`, `death` and `event`.
+
+Example scenarios in `examples/scenarios/`:
+
+| file | purpose |
+|---|---|
+| `grid49.json`, `random100.json` | baseline comparisons |
+| `lifetime.json` | battery lifetime (FND/HND) |
+| `emulator_topo25.json` | a topology saved by the emulator's web UI |
+| `lpl_grid49.json` | low-power listening |
+| `dynamic_links.json` | time-varying links and walking nodes |
+| `testbed_faults.json` | regional crash, pulsed jammer, controller outage, selective forwarding |
 
 From Python:
 
@@ -97,6 +134,13 @@ runs, stats = run_experiment(cfg, ["shortest-path", "link-quality"], seeds=range
 | `on_interval()` | every `control_interval` s | — |
 | `on_node_lost(node)` | a node stopped reporting for 3.5 report intervals | — |
 | `on_start()` | the network starts | — |
+
+Set `repair_paths = True` (class attribute, or
+`"controller_params": {"name": {"repair_paths": true}}`) to re-route installed
+paths as soon as a report shows that one of their links is gone. The SDN-WISE
+baseline only reacts to table misses, so a busy flow keeps a broken route until
+its rules time out. `api.routes` holds every path installed with
+`install_path`.
 
 ### What a controller can see: `self.view` (`NetworkView`)
 
@@ -171,33 +215,94 @@ seeds give identical results and that traffic is identical across controllers.
 ### PHY (`radio.py`, `channel.py`)
 * Path loss: `friis`, `log_distance`, `log_normal_shadowing` (default: n = 3,
   σ = 4 dB static per-link shadowing, symmetric by default), `two_ray_ground`,
-  `itu_indoor`. Optional per-frame fading (`radio.fading_std_db`).
+  `itu_indoor`, and `unit_disk` (`unit_disk_range_m`, as ns-3
+  RangePropagationLossModel). Optional per-frame fading (`radio.fading_std_db`).
 * The radio is CC2420-like: 0 dBm TX, −95 dBm sensitivity, −100 dBm noise floor,
   −77 dBm CCA threshold, 250 kb/s, 6-byte PHY header, 11-byte MAC overhead and
   5-byte ACKs.
-* Reception: the receiver locks onto the first frame above its sensitivity. At
-  the end of the frame it is decoded with probability 1 − PER. PER uses the IEEE
-  802.15.4 O-QPSK BER formula with the SINR against the **maximum** interference
-  seen during the frame. The frame is also lost when its SIR is below the
-  co-channel rejection threshold (3 dB, from the CC2420 datasheet). Radios are
-  half-duplex.
+* Reception: the receiver locks onto the first frame above its sensitivity, and
+  only while its radio is on. By default (`reception_model = "chunked"`, as ns-3
+  lr-wpan) the frame is split into intervals of constant interference. The
+  decoding probability is the product over intervals of
+  (1 − BER(SINR_k))^bits_k, with the IEEE 802.15.4 O-QPSK BER. A short overlap
+  therefore costs only the bits it hits. `"max"` uses one SINR against the
+  maximum interference seen during the frame, which is pessimistic and faster.
+* A frame is also lost when its SIR is below the co-channel rejection threshold
+  (`co_channel_rejection_db`, 3 dB from the CC2420 datasheet; `null` disables
+  it, as in ns-3). Radios are half-duplex.
 * As a result, hidden terminals, collisions and capture failures emerge from
   the model. Collisions are counted only at the intended receivers.
   `tests/test_channel_validation.py` checks the single-link success rate
-  against the analytical PER.
+  against the analytical PER and the chunk-wise model against its closed form.
 
 ### MAC (`mac.py`)
-Unslotted IEEE 802.15.4 CSMA/CA with macMinBE 3, macMaxBE 5, 4 backoffs and
-3 retries. It uses real ACK frames with turnaround and ACK-wait timing,
-suppresses duplicates, and has a FIFO queue of 100 frames.
+* `mac.duty_cycle = "none"` (default): unslotted IEEE 802.15.4 CSMA/CA with
+  macMinBE 3, macMaxBE 5, 4 backoffs and 3 retries. It uses real ACK frames with
+  turnaround and ACK-wait timing, and applies SIFS/LIFS after every frame
+  (`use_ifs`). It suppresses duplicates and has a FIFO queue of 100 frames.
+* `mac.duty_cycle = "lpl"`: ContikiMAC-style low-power listening
+  (`LplMac`).
+  * Each receiver wakes every `wakeup_interval_s` (default 1/8 s) by its own
+    drifting clock (`lpl_clock_drift_ppm`). It makes `lpl_cca_count` CCAs, with
+    the radio off in between, and goes back to sleep unless energy was detected.
+  * A sender makes `lpl_tx_cca_count` CCAs. It then repeats the full frame
+    until it is acknowledged, or for one wake-up interval; broadcasts are
+    repeated for the whole interval.
+  * Phase lock learns each neighbour's wake-up time from ACKs and starts the
+    strobe just before it.
+  * Busy channels and failed strobes back off by whole wake-up intervals, as
+    Contiki's CSMA does on top of an RDC layer.
+  * Mains-powered sinks stay awake (`lpl_sink_always_on`).
+  * The channel-check threshold defaults to the receiver sensitivity (CC2420
+    CCA mode 3). Set `lpl_cca_threshold_dbm` to −77 to model energy-detect-only
+    checks, which cannot wake a node for links weaker than the threshold.
+  * Broadcast strobes are expensive. With 8 Hz checks, beacon and report
+    periods of 5 s saturate dense neighbourhoods; `lpl_grid49.json` uses 30 s.
 
 ### Energy (`energy.py`)
 Energy is integrated over the time spent in each radio state, using MICAz
-currents: TX 17.4 mA, RX/listen 19.7 mA, MCU 8 mA, at 3 V. With
-`listen_duty_cycle` < 1 the model approximates an idealised synchronous
-duty-cycled radio. Sinks are mains powered. A node dies when its battery is
-empty. `stop_dead_fraction` ends the run early, for lifetime studies (FND/HND
+currents at 3 V: TX 17.4 mA, RX/listen 19.7 mA, sleep 0.02 mA, MCU 8 mA
+active and 0.015 mA in power-save while the duty-cycled radio sleeps. With the
+always-on MAC, `listen_duty_cycle` < 1 approximates an idealised synchronous
+duty cycle. Sinks are mains powered. A node dies when its battery is empty.
+`stop_dead_fraction` ends the run early, for lifetime studies (FND/HND
 metrics).
+
+Optional harvesting tops up the battery, up to `battery_capacity_j`:
+`harvest_power_mw` is the mean power for the `constant` profile and the peak
+for `solar`. The solar profile is a half sine with period `harvest_period_s`
+and zero output at night.
+
+### Dynamics and mobility (`dynamics.py`)
+Section `dynamics`, all off by default:
+* `shadowing_std_db`, `coherence_time_s`: a Gauss-Markov shadowing term per
+  link, the same in both directions. Its autocorrelation is
+  exp(−lag / coherence).
+* `mobility = "random_waypoint"`: moves the `mobile_nodes`, or a
+  `mobile_fraction` of the battery nodes, at `speed_min_mps`–`speed_max_mps`
+  with `pause_s` pauses, inside `area` (default: the deployment's bounding box).
+  When a node moves, its path loss follows the new distance and the static
+  shadowing of its links decorrelates as exp(−moved / `decorrelation_distance_m`)
+  (Gudmundson).
+* Links are re-evaluated every `update_interval_s`, and `link_changes` counts
+  links crossing the sensitivity.
+
+### Scheduled events: faults and attacks (`events.py`)
+`"events": [...]` lists actions with `at`, an optional `duration` after which
+the action is undone, and a node selection. The selection is `nodes`,
+`random: k`, `busiest: k` (the k nodes that have forwarded the most data) or
+`region: [x, y, r]`.
+
+| action | effect |
+|---|---|
+| `fail` / `recover` | crash (RAM lost: flow table, neighbours, queues; battery kept) / cold reboot |
+| `controller_outage` | packets to and from the controller are lost |
+| `jammer` | interference from `position` at `power_dbm` through the SINR and CCA model; `period` / `on_time` for pulsed jamming |
+| `degrade_link` | adds `loss_db` to `link: [i, j]` |
+| `attack` | `blackhole`, `selective_forwarding` (`drop_probability`) or `sinkhole` (advertises 0 hops); `control: true` also drops forwarded reports |
+
+Attackers keep reporting normally, so the controller cannot see them unless a
+proposal detects them.
 
 ### Data plane (`node.py`, `flowtable.py`)
 This follows SDN-WISE:
@@ -215,6 +320,12 @@ This follows SDN-WISE:
 * Supported CONFIG properties: ADD_RULE, REM_RULE, RP_TTI (report interval),
   BE_TTI (beacon interval) and IS_AGGR.
 * Sinks reach the controller over an out-of-band link with configurable delay.
+* `rule_hard_timeout` bounds the lifetime of a rule since its last
+  installation, like the SDN-WISE entry TTL.
+* Reference set-ups can use `timer_phase` (`random` or `sync`),
+  `beacon_start` and `report_start`, `beacon_mode` (`broadcast`, or `fanout`
+  for acknowledged unicast copies as in the emulator), and `static_routes`
+  (fixed BFS parents).
 
 ### Traffic (`traffic.py`)
 The traffic models are `periodic`, `poisson`, `burst` and `none`. Destinations
@@ -229,14 +340,15 @@ warmup**. Energy, frame and overhead counters cover the measurement window
 
 | group | keys |
 |---|---|
-| delivery | `pdr`, `generated`, `delivered`, `throughput_bps`, `hops_mean` |
+| delivery | `pdr`, `generated`, `delivered`, `throughput_bps`, `hops_mean`, `report_pdr`, `report_delay_mean_ms`, `report_delay_p95_ms` |
 | delay | `delay_mean_ms`, `delay_p50_ms`, `delay_p95_ms`, `delay_p99_ms`, `jitter_ms` |
 | energy | `energy_total_j`, `energy_mean_j`, `energy_max_j`, `energy_std_j`, `energy_comm_mean_j` (radio TX/RX only), `energy_per_delivered_mj`, `residual_energy_min_j` |
-| lifetime | `first_node_death_s`, `half_nodes_death_s`, `alive_fraction` |
+| lifetime | `first_node_death_s`, `half_nodes_death_s`, `alive_fraction`, `radio_duty_cycle` |
 | overhead | `control_frames`, `control_bytes`, `data_frames`, `data_bytes`, `control_overhead_ratio`, `control_frames_per_delivered`, `frames_<type>` (beacon, report, request, config, open_path, aggr, ack, ...) |
 | MAC/PHY | `collisions`, `corrupted_frames`, `retransmissions`, `cca_busy`, `mac_drops`, `duplicates` |
 | control plane | `requests`, `rules_installed`, `table_full`, `rules_mean` |
-| losses | `lost_<reason>`: `retries_exceeded`, `channel_access_failure`, `queue_overflow`, `no_rule`, `no_route`, `ttl_expired`, `node_dead`, ... |
+| losses | `lost_<reason>`: `retries_exceeded`, `channel_access_failure`, `queue_overflow`, `no_rule`, `no_route`, `ttl_expired`, `node_dead`, `node_failed`, `attack`, ... |
+| dynamics | `link_changes` |
 
 When the radio is always on, `energy_mean_j` is dominated by idle listening and
 the MCU, which do not depend on the protocol. To compare how much energy the
@@ -246,8 +358,9 @@ protocols themselves use, look at `energy_comm_mean_j` and
 ## Scenario files
 
 Scenario files are JSON with the sections `topology`, `radio`, `mac`, `energy`,
-`protocol` and `traffic`, plus top-level `sim_time`, `warmup`, `seeds`,
-`controllers`, `controller_params`, `sample_interval` and `stop_dead_fraction`.
+`protocol`, `traffic` and `dynamics`, plus top-level `name`, `description`,
+`sim_time`, `warmup`, `seeds`, `controllers`, `controller_params`,
+`sample_interval`, `stop_dead_fraction` and `events`.
 `ssdwsn/sim/config.py` documents every field with its unit and default. Unknown
 keys are rejected, so a typo raises an error instead of silently running the
 defaults.
@@ -258,21 +371,40 @@ path is resolved against the scenario file's directory. The loader reads
 positions, sinks, traffic targets and, if `energy.use_topology_energy` is set,
 each node's battery level.
 
+## Validation
+
+* `tests/test_channel_validation.py` checks the PHY against closed forms:
+  single-link PER, the co-channel rejection threshold, and chunk-wise SINR on a
+  partial overlap.
+* `validation/simulator/run_ns3_crosscheck.py` replays the ns-3.41 lr-wpan
+  study in `validation/crossval/`: the same topologies, unit-disk links,
+  traffic and timing. With ns-3's reception rule (no co-channel rejection),
+  data PDR matches ns-3 to three decimals in all six cells. Data delay is
+  3–12 % lower. The collapse of synchronised reports is reproduced: report PDR
+  0.56/0.41/0.31 vs ns-3 0.49/0.36/0.24 at 25/50/100 motes. The table and a
+  discussion are in `validation/simulator/NS3_CROSSCHECK.md`;
+  `tests/test_ns3_crosscheck.py` guards it.
+
 ## Assumptions and limitations
 
 State these in your paper's simulation set-up section:
 
-* Beacon-enabled (slotted) 802.15.4, multiple channels and mobility are not
-  modelled. Shadowing is static for the whole run, and fast fading is i.i.d.
-  per frame.
-* Interference uses the maximum over the frame (a pessimistic choice) rather
-  than chunk-wise SINR. There is no preamble capture unless `radio.capture` is
-  set.
-* `listen_duty_cycle` scales the idle-listening energy; it does not simulate a
-  duty-cycled MAC protocol such as X-MAC or ContikiMAC.
+* Beacon-enabled (slotted) 802.15.4, TSCH and multiple channels are not
+  modelled. Fast fading is i.i.d. per frame; time-varying shadowing and
+  mobility are available in `dynamics`.
+* There is no preamble capture of a later, stronger frame unless
+  `radio.capture` is set. The co-channel rejection threshold makes
+  equal-power collisions always fatal, whereas ns-3 decodes some of them
+  (see the cross-check).
+* The LPL MAC follows ContikiMAC's mechanisms but not its code. Its fast-sleep
+  optimisation and burst (frame-pending) transfers are not modelled.
+* Frame timing does not include IPv6/6LoWPAN processing. Delays are about 10 %
+  below ns-3 with a full IP stack.
 * The controller predicts link quality from the reported RSSI. It does not
   measure it, so overhearing-based estimators belong in the data plane.
-* The sink–controller link is out-of-band and never loses packets.
+* The sink–controller link is out-of-band and never loses packets, except
+  during a scheduled `controller_outage`.
+* A node whose battery runs dry stays dead even if harvesting would refill it.
 
 ## Tests
 
