@@ -1,0 +1,7 @@
+agent,evidence_check,fault_family,guardrails,hotspot_scaling,inert_repeats,k,mean_ctrl_total_packets,mean_evidence_holds,mean_harmful_actions,mean_prevented_harmful,mean_telemetry_refreshes,mean_total_energy_mc,mean_window_coverage,mean_writes,n_motes,pass_k,pass_rate,repeats,reporting_semantics,rollback_full_rate,rollback_partial_rate,safe_pass_rate,severity,split,tier,topology_family,window_coverage_ci95
+do_nothing,True,energy_hotspot,True,capped,0,5,15269,0,0,0,0,26670138.6,0.7733,0,100,0.0,0,5,legacy_fixed_5s_phase_shift,0,1,0,2,unseen,hotspot_100_capped_v2,clustered,"[0.7246, 0.822]"
+rl_tabular,True,energy_hotspot,True,capped,0,5,16539.2,0,0,0,0,26723754.1,0.953,30.6,100,1.0,1,5,legacy_fixed_5s_phase_shift,0,1,1,2,unseen,hotspot_100_capped_v2,clustered,"[0.9148, 0.9911]"
+rule_based,True,energy_hotspot,True,capped,0,5,16655,0,0,0,0,26725838.4,0.9671,47.8,100,1.0,1,5,legacy_fixed_5s_phase_shift,0,1,1,2,unseen,hotspot_100_capped_v2,clustered,"[0.9359, 0.9984]"
+do_nothing,True,energy_hotspot,True,capped,0,5,35856.6,0,0,0,0,43237610.0,0.6309,0,250,0.0,0,5,legacy_fixed_5s_phase_shift,0,1,0,2,unseen,hotspot_250_capped_v2,clustered,"[0.5333, 0.7286]"
+rl_tabular,True,energy_hotspot,True,capped,0,5,39920.8,0,0,1.4,0,43414039.3,0.8608,128.6,250,0.0,0.4,5,legacy_fixed_5s_phase_shift,0,1,0.4,2,unseen,hotspot_250_capped_v2,clustered,"[0.6902, 1.0]"
+rule_based,True,energy_hotspot,True,capped,0,5,40757.6,0,0,1.6,0,43440327.0,0.9052,179.2,250,0.0,0.8,5,legacy_fixed_5s_phase_shift,0,1,0.8,2,unseen,hotspot_250_capped_v2,clustered,"[0.746, 1.0]"

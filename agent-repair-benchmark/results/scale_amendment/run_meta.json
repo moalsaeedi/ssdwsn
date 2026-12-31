@@ -1,0 +1,10 @@
+{
+ "protocol_hash": "0ca13a565cc94053908ffc0666a1c0d0d994928ab4250ffe2bcfc8b8757c0be4",
+ "cells": 30,
+ "planned_scored": 780,
+ "llm_planned": 60,
+ "hotspot_scaling": "capped labelled, legacy not rerun at 500/1000",
+ "action_space_version": 2,
+ "note": "core scale tier v1; amendment v2, trend confounded",
+ "llm": "qwen2.5-0.5b-instruct-q8_0 v8 frozen, max 6 calls, USD 0"
+}

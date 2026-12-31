@@ -1,0 +1,41 @@
+{
+  "episodes": 396,
+  "wall_time_s": 180.2,
+  "config": {
+    "agents": [
+      "do_nothing",
+      "rule_based",
+      "oracle_ish"
+    ],
+    "families": [
+      "link_loss",
+      "node_death",
+      "controller_failure_partition",
+      "faulty_telemetry",
+      "energy_hotspot",
+      "rule_corruption"
+    ],
+    "severities": [
+      2
+    ],
+    "reporting_semantics": [
+      "legacy_fixed_5s_phase_shift",
+      "corrected_variable_period"
+    ],
+    "splits": [
+      [
+        "seen",
+        "random_geometric"
+      ],
+      [
+        "unseen",
+        "clustered"
+      ]
+    ],
+    "repeats": 5,
+    "n_motes": 25,
+    "sim_time_s": 600.0,
+    "guardrails": true,
+    "evidence_check": true
+  }
+}
