@@ -216,6 +216,7 @@ class Network:
 
     def summary(self):
         s = self.metrics.summary()
+        s.update(self.controller.extra_metrics())
         s["controller"] = self.controller.name
         s["node"] = self.node_name
         s["seed"] = self.seed

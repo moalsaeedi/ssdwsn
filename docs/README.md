@@ -6,6 +6,7 @@
 | [Test bed](testbed.md) | crashes, regional failures, jammers, controller outages, attackers, mobility, harvesting; traces, probes and the event log |
 | [Evaluating a proposal](proposals.md) | writing a controller or a node-side mechanism, comparing it with the baselines, stress-testing it, reporting it |
 | [Replay player](replay.md) | the HTML player, what it shows, and video export |
+| [LLM controller](llm.md) | a language model as the controller: model servers, what the model sees and can do, latency, caching, guardrails |
 | [Reference](SIMULATOR.md) | the PHY, MAC, energy, dynamics and data-plane models, every metric, scale and run time, the scenario format, validation, assumptions and limits |
 | [Architecture](architecture.md) | simulator and emulator compared, the module map, what happens in a run, the repository layout |
 | [Emulator](emulator.md) | the real-time emulator and its web UI: requirements, install, modes |

@@ -12,6 +12,7 @@
                                --controllers shortest-path link-quality -j 8 -o sweep.csv
     python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json --controller link-quality \
                                 --seed 1 -o replay.html --video replay.mp4 --experiment -j 8
+    python -m ssdwsn.sim llm-prompt -c examples/scenarios/llm_grid49.json --at 300   # what the model sees
 """
 
 import argparse
@@ -102,6 +103,14 @@ def main(argv=None):
                     help="node classes for --experiment (default: the scenario's)")
     rp.add_argument("--seeds", nargs="+", type=int, help="seeds for --experiment (default: the scenario's)")
     rp.add_argument("-j", "--jobs", type=int, default=1, help="parallel processes for --experiment")
+    lp = sub.add_parser("llm-prompt", help="print the prompt the llm controller sends at a decision")
+    lp.add_argument("-c", "--config", help="scenario JSON file")
+    lp.add_argument("--at", type=float, help="time (s): print the last decision at or before it "
+                                             "(default: the first decision)")
+    lp.add_argument("--seed", type=int, help="seed (default: the scenario's first)")
+    lp.add_argument("--node", metavar="NODE_CLASS", help="node class (default: the scenario's first)")
+    lp.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value")
+    lp.add_argument("--plugin", action="append", default=[], help=PLUGIN_HELP)
     args = ap.parse_args(argv)
 
     if args.cmd == "list":
@@ -128,6 +137,8 @@ def main(argv=None):
     if args.cmd == "replay":
         controllers = [args.controller or cfg.controllers[0]] + (args.controllers or cfg.controllers)
         nodes = [args.node or cfg.nodes[0]] + (args.nodes or cfg.nodes)
+    elif args.cmd == "llm-prompt":
+        controllers, nodes = ["llm"], [args.node or cfg.nodes[0]]
     else:
         controllers = args.controllers or cfg.controllers
         nodes = args.nodes or cfg.nodes
@@ -142,6 +153,8 @@ def main(argv=None):
 
     if args.cmd == "replay":
         return _replay(args, cfg, progress)
+    if args.cmd == "llm-prompt":
+        return _llm_prompt(args, cfg, ap)
     names = [v for v, _, _ in variants(controllers, nodes)]
     if args.cmd == "sweep":
         values = [_parse_value(v) for v in args.values]
@@ -217,6 +230,30 @@ def _check_params(cfg):
             if bad:
                 return "%s %r has no parameter %s" % (kind, name, ", ".join(repr(k) for k in bad))
     return None
+
+
+def _llm_prompt(args, cfg, ap):
+    """Run the scenario with an llm controller that records its prompts instead
+    of calling a model, and print the prompt of the last decision at or before --at."""
+    from ssdwsn.sim.llm import LLMController
+    from ssdwsn.sim.network import Network
+    prompts = []
+
+    def record(system, user):
+        prompts.append((system, user))
+        return '{"actions": []}'
+    params = dict(cfg.controller_params.get("llm", {}), backend=record, offline=False)
+    ctrl = LLMController(**params)
+    at = ctrl.control_interval if args.at is None else args.at
+    if not 0 < at <= cfg.sim_time:
+        ap.error("--at must be in (0, sim_time = %g]" % cfg.sim_time)
+    seed = cfg.seeds[0] if args.seed is None else args.seed
+    Network(cfg, ctrl, seed=seed, node_class=args.node).run(until=at)
+    if not prompts:
+        ap.error("no decision yet at %g s: the first is at %g s (control_interval)" % (at, ctrl.control_interval))
+    system, user = prompts[-1]
+    print("=== system prompt ===\n%s\n\n=== user message (seed %d) ===\n%s" % (system, seed, user))
+    return 0
 
 
 def _replay(args, cfg, progress):

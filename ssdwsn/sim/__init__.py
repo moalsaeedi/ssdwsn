@@ -8,19 +8,21 @@ Quick start::
 
 See ``docs/SIMULATOR.md`` for the model description and how to plug in a new
 controller (routing / traffic-control proposal) or node class (data-plane
-proposal).
+proposal), and ``docs/llm.md`` for the language-model controller.
 """
 
 from ssdwsn.sim.config import SimConfig
 from ssdwsn.sim.controller import (CONTROLLERS, Controller, ControllerAPI, NetworkView,
                                    get_controller, register_controller)
 from ssdwsn.sim.engine import Simulator
+from ssdwsn.sim.llm import LLM_BACKENDS, LLMBackend, LLMController, register_llm_backend
 from ssdwsn.sim.network import Network
 from ssdwsn.sim.node import NODES, SimNode, get_node_class, register_node
 
 __all__ = ["SimConfig", "Network", "Simulator", "Controller", "ControllerAPI", "NetworkView",
            "register_controller", "get_controller", "CONTROLLERS", "SimNode", "register_node",
-           "get_node_class", "NODES", "run_experiment"]
+           "get_node_class", "NODES", "LLMController", "LLMBackend", "register_llm_backend",
+           "LLM_BACKENDS", "run_experiment"]
 
 
 def run_experiment(*args, **kwargs):

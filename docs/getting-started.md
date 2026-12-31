@@ -114,6 +114,7 @@ python -m ssdwsn.sim run -c examples/scenarios/random100.json \
 | `lpl_grid49.json` | ContikiMAC-style low-power listening |
 | `dynamic_links.json` | time-varying links and walking nodes |
 | `testbed_faults.json` | regional crash, pulsed jammer, controller outage, selective forwarding |
+| `llm_grid49.json` | a language model as the controller, against `link-quality` (needs a model server: see [LLM controller](llm.md)) |
 
 All of them send beacons and reports every 30 s (`protocol.beacon_interval`,
 `protocol.report_interval`). The simulator's default is 5 s, which costs

@@ -1,0 +1,15 @@
+{
+  "name": "llm_grid49",
+  "sim_time": 600,
+  "warmup": 60,
+  "seeds": [1, 2, 3],
+  "controllers": ["link-quality", "llm"],
+  "controller_params": {
+    "llm": {"backend": "openai", "url": "http://127.0.0.1:8080/v1", "control_interval": 60,
+            "decision_delay": 2.0, "cache_dir": "llm_cache"}
+  },
+  "topology": {"type": "grid", "nodes": 49, "spacing": 30, "sink_position": "center"},
+  "radio": {"propagation": "log_normal_shadowing", "path_loss_exponent": 3.0, "shadowing_std_db": 4.0},
+  "traffic": {"model": "periodic", "interval": 5.0, "payload_bytes": 20, "destination": "sink"},
+  "protocol": {"beacon_interval": 30.0, "report_interval": 30.0, "rule_idle_timeout": 30}
+}

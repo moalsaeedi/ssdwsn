@@ -80,7 +80,7 @@ example. See [docs/proposals.md](docs/proposals.md).
 | PHY | path-loss models, static, time-correlated and per-frame shadowing, chunk-wise SINR with the O-QPSK bit error rate, co-channel rejection, half duplex |
 | MAC | unslotted 802.15.4 CSMA/CA with ACKs and retries, or ContikiMAC-style low-power listening with phase lock |
 | data plane | SDN-WISE beacons, reports, aggregation, requests, OPEN_PATH and CONFIG, a windowed flow table with timeouts |
-| control plane | a report-based network view, in-band actions, plug-in controllers, path repair, a Gymnasium-style RL environment |
+| control plane | a report-based network view, in-band actions, plug-in controllers, path repair, a Gymnasium-style RL environment, a language-model controller |
 | energy | MICAz radio and MCU state currents, battery, constant or solar harvesting, lifetime |
 | dynamics | Gauss-Markov fading links, random-waypoint mobility |
 | test bed | node crashes and reboots, regional failures, controller outages, pulsed jammers, link degradation, blackhole, selective-forwarding and sinkhole attackers |
@@ -96,6 +96,7 @@ example. See [docs/proposals.md](docs/proposals.md).
 | [Test bed](docs/testbed.md) | faults, attacks, jamming, mobility, harvesting, traces and probes |
 | [Evaluating a proposal](docs/proposals.md) | from a first run to a paper |
 | [Replay player](docs/replay.md) | the interface and video export |
+| [LLM controller](docs/llm.md) | a language model (local or hosted) as the controller |
 | [Reference](docs/SIMULATOR.md) | every model, metric and limit |
 | [Architecture](docs/architecture.md) | the module map and the repository layout |
 | [Emulator](docs/emulator.md) | the real-time emulator and its web UI |

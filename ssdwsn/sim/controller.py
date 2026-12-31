@@ -294,13 +294,21 @@ class ControllerAPI:
         val = entry.toByteArray() if entry is not None else bytearray()
         return self._send_config(node, ConfigProperty.REM_RULE, val)
 
+    #: the CONFIG packet carries a period as 16 bits of milliseconds
+    MIN_PERIOD_S, MAX_PERIOD_S = 0.05, 65.535
+
+    @classmethod
+    def _period_ms(cls, what, seconds):
+        if not cls.MIN_PERIOD_S <= seconds <= cls.MAX_PERIOD_S:
+            raise ValueError("%s %g s cannot be sent: a CONFIG packet carries %g to %g s "
+                             "(16 bits of milliseconds)" % (what, seconds, cls.MIN_PERIOD_S, cls.MAX_PERIOD_S))
+        return int(round(seconds * 1000)).to_bytes(2, "big")
+
     def set_report_interval(self, node, seconds):
-        ms = int(max(50, min(65535, round(seconds * 1000))))
-        return self._send_config(node, ConfigProperty.RP_TTI, ms.to_bytes(2, "big"))
+        return self._send_config(node, ConfigProperty.RP_TTI, self._period_ms("report interval", seconds))
 
     def set_beacon_interval(self, node, seconds):
-        ms = int(max(50, min(65535, round(seconds * 1000))))
-        return self._send_config(node, ConfigProperty.BE_TTI, ms.to_bytes(2, "big"))
+        return self._send_config(node, ConfigProperty.BE_TTI, self._period_ms("beacon interval", seconds))
 
     def set_aggregator(self, node, enabled=True):
         return self._send_config(node, ConfigProperty.IS_AGGR, bytes([1 if enabled else 0]))
@@ -502,6 +510,10 @@ class Controller:
 
     def compute_route(self, src, dst):
         return self.view.shortest_path(src, dst, self.link_cost)
+
+    def extra_metrics(self):
+        """Numbers this controller adds to the run summary (e.g. its own counters)."""
+        return {}
 
     def on_request(self, node, packet):
         """A node had no rule for ``packet`` (the missed DATA packet)."""

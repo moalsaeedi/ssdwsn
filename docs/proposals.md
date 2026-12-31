@@ -13,6 +13,7 @@ mechanism or a learning agent) and comparing it fairly with the baselines.
 | `energy-aware` | ETX weighted by the residual energy of the forwarding node |
 | `ssdwsn-weighted` | the emulator's link weight (`Graph.addEdge`) with the corrected cost transform |
 | `adaptive-report` | ETX routing plus a control loop that tunes each node's report interval: an example of a parameter-tuning proposal |
+| `llm` | ETX routing; a language model tunes report and beacon intervals, aggregation and node costs every minute ([LLM controller](llm.md)) |
 
 `python -m ssdwsn.sim list` prints the controllers and node classes that are
 registered, including those loaded with `--plugin`.

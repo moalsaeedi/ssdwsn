@@ -18,7 +18,7 @@ Both use the same SDN-WISE packet, flow-entry, window and action classes
 
 ```mermaid
 flowchart LR
-    CLI["__main__.py<br/>list · run · sweep · replay"] --> EXP["experiment.py<br/>seeds × controllers, CIs, paired tests"]
+    CLI["__main__.py<br/>list · run · sweep · replay · llm-prompt"] --> EXP["experiment.py<br/>seeds × controllers, CIs, paired tests"]
     CLI --> REP["replay.py<br/>recorder, player, video"]
     EXP --> NET
     REP --> NET
@@ -35,6 +35,7 @@ flowchart LR
     NODE --> EN["energy.py"]
     NET --> MET["metrics.py + trace.py"]
     ENV["env.py<br/>Gymnasium-style RL env"] --> NET
+    LLM["llm.py<br/>language-model controller"] --> CTRL
 ```
 
 | module | role |
@@ -57,6 +58,7 @@ flowchart LR
 | `experiment.py` | parallel runs over seeds and controllers, mean ± CI, paired comparison, sweeps |
 | `replay.py`, `replay_viewer.html` | the replay recorder, the HTML player and the video export |
 | `env.py` | the reinforcement-learning environment |
+| `llm.py` | the `llm` controller: prompts from the view, guardrails, decision latency, the response cache and the model backends |
 
 ### What happens in one run
 

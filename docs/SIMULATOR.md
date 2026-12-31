@@ -98,6 +98,7 @@ Example scenarios in `examples/scenarios/`:
 | `lpl_grid49.json` | low-power listening |
 | `dynamic_links.json` | time-varying links and walking nodes |
 | `testbed_faults.json` | regional crash, pulsed jammer, controller outage, selective forwarding |
+| `llm_grid49.json` | `link-quality` against the `llm` controller (needs a model server; [LLM controller](llm.md)) |
 
 From Python:
 
@@ -191,7 +192,9 @@ airtime and energy and can be lost.
 * `install_rule(node, entry)` / `remove_rule(node, entry=None)` accept any SDN-WISE
   `Entry`, with windows on packet bytes or the status register
 * `make_rule(dst, next_hop, idle_timeout)` builds a destination-based rule
-* `set_report_interval(node, s)`, `set_beacon_interval(node, s)`, `set_aggregator(node, on)`
+* `set_report_interval(node, s)`, `set_beacon_interval(node, s)`, `set_aggregator(node, on)`.
+  A CONFIG packet carries a period as 16 bits of milliseconds, so `s` must be
+  between 0.05 and 65.535 s; other values raise `ValueError`.
 * `oracle()` returns the ground-truth `Network`. Use it **only** for upper-bound
   baselines or debugging, never in a proposal.
 
@@ -236,6 +239,11 @@ the simulation by `step_interval` simulated seconds. See
 * `reward_fn(env, delta)` receives the per-step counter changes (`generated`,
   `delivered`, `energy_j`, `comm_energy_j`, `control_frames`, `dead`). The
   default is `PDR − 0.05·radio mJ/node − 0.01·control frames/node`.
+
+For a language model in the same loop, see the `llm` controller
+([LLM controller](llm.md)): it turns the view into a prompt and the model's
+JSON answer into checked in-band actions, with decision latency and a
+response cache for reproducible runs.
 
 ## Models
 

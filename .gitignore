@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 .ssdwsn_venv/
 results/
+llm_cache/
