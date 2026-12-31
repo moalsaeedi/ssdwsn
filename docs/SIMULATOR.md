@@ -32,7 +32,7 @@ Features at a glance:
 | MAC | 802.15.4 CSMA/CA with ACKs, retries and IFS, or ContikiMAC-style low-power listening with phase lock |
 | mobility | random waypoint, with location shadowing that decorrelates as nodes move |
 | data plane | SDN-WISE beacons, reports, aggregation, requests, OPEN_PATH/CONFIG, windowed flow table with idle and hard timeouts |
-| control plane | report-based `NetworkView`, in-band `ControllerAPI`, plug-in controllers, opt-in path repair, one or several controllers (east-west updates, delegation, failover), a supervisor agent above them, Gymnasium-style RL env, language-model controller |
+| control plane | report-based `NetworkView`, in-band `ControllerAPI`, plug-in controllers, opt-in path repair, one or several controllers (east-west updates, delegation, failover), a supervisor agent above them, single- and multi-agent RL environments, language-model controller |
 | energy | MICAz state currents, sleep state, constant or solar harvesting |
 | test bed | scheduled node crashes and reboots, regional failures, controller outages, jammers, link degradation, blackhole/selective-forwarding/sinkhole attackers, packet traces, parameter sweeps |
 | validation | analytical PER tests and a replay of an ns-3.41 lr-wpan study (`validation/simulator/NS3_CROSSCHECK.md`) |
@@ -245,7 +245,11 @@ the simulation by `step_interval` simulated seconds. See
   default is `PDR − 0.05·radio mJ/node − 0.01·control frames/node`.
 
 `SDWSNEnv` drives one controller, so it needs
-`control_plane.domains = "single"`.
+`control_plane.domains = "single"`. With several controllers,
+`ssdwsn.sim.marl.MultiAgentSDWSNEnv` makes each controller an agent, with
+PettingZoo's parallel API, per-region or shared rewards, and actions limited
+to the agent's own region; see
+[one learning agent per controller](agents.md#one-learning-agent-per-controller).
 
 For a language model in the same loop, see the `llm` controller
 ([LLM controller](llm.md)): it turns the view into a prompt and the model's

@@ -34,7 +34,7 @@ flowchart LR
     CH --> RAD["radio.py<br/>path loss, BER/PER"]
     NODE --> EN["energy.py"]
     NET --> MET["metrics.py + trace.py"]
-    ENV["env.py<br/>Gymnasium-style RL env"] --> NET
+    ENV["env.py + marl.py<br/>single- and multi-agent RL envs"] --> NET
     LLM["llm.py<br/>language-model controller"] --> CTRL
     SUP["supervisor.py<br/>supervisor agent"] --> CTRL
 ```
@@ -58,7 +58,8 @@ flowchart LR
 | `metrics.py`, `trace.py` | per-packet records, counters, the summary; JSON Lines traces |
 | `experiment.py` | parallel runs over seeds and controllers, mean ± CI, paired comparison, sweeps |
 | `replay.py`, `replay_viewer.html` | the replay recorder, the HTML player and the video export |
-| `env.py` | the reinforcement-learning environment |
+| `env.py` | the reinforcement-learning environment (one agent: the controller) |
+| `marl.py` | the multi-agent environment: one agent per controller, PettingZoo's parallel API |
 | `llm.py` | the `llm` controller: prompts from the view, guardrails, decision latency, the response cache and the model backends |
 | `supervisor.py` | the supervisor above the controllers: its observation, the checked actions and their delivery, the `rules` and `llm` supervisors and the registry |
 
@@ -113,7 +114,7 @@ See [emulator.md](emulator.md).
 | path | content |
 |---|---|
 | `ssdwsn/` | the package: emulator, shared SDN-WISE classes and `ssdwsn.sim` |
-| `examples/` | scenarios, an example proposal (`my_controller.py`), an RL agent loop |
+| `examples/` | scenarios, an example proposal (`my_controller.py`), single- and multi-agent RL loops |
 | `tests/` | the simulator's test suite (`python -m pytest tests`) |
 | `docs/` | this documentation and its media |
 | `outputs/` | results of the published experiments, saved topologies, logs |

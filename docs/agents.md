@@ -1,10 +1,24 @@
-# Agents above the controllers
+# Agents above and inside the controllers
+
+With several controllers (see
+[the reference](SIMULATOR.md#several-controllers-control_plane)), agents can
+sit at two levels:
+
+* **Inside each controller**, one agent per region. It can be a language
+  model (the [`llm` controller](llm.md#several-agents)) or a learning agent
+  trained in the [multi-agent environment](#one-learning-agent-per-controller).
+* **Above the controllers**, one supervisor for the whole network. It can be
+  rules, a language model or your own code. Most of this page is about it.
+
+The two levels combine: for example, an `llm` supervisor above `llm`
+controllers.
+
+## The supervisor
 
 The controllers run the fast loop: they handle every report and every flow
-request. With several controllers (see
-[the reference](SIMULATOR.md#several-controllers-control_plane)), a
-**supervisor** can run a slow loop above them. Every few minutes it reads one
-summary row per controller and sends policies back over the east-west link.
+request. A **supervisor** runs a slow loop above them. Every few minutes it
+reads one summary row per controller and sends policies back over the
+east-west link.
 
 ```text
             supervisor  (every interval: one row per controller -> policies)
@@ -24,7 +38,7 @@ The supervisor can be:
 It also works with one controller: it then tunes that controller and its
 whole network.
 
-## Run it
+### Run it
 
 ```json
 "control_plane": {"domains": "per_sink", "supervisor": "rules",
@@ -41,7 +55,7 @@ python -m ssdwsn.sim list          # the registered supervisors, after the contr
 `llm-prompt --supervisor` runs the scenario up to `--at` and prints the
 prompt of the language-model supervisor's last decision. It calls no model.
 
-## What the supervisor sees
+### What the supervisor sees
 
 Only what the controllers know. There is no ground truth: it never sees how
 many packets were generated, only how many arrived. Each row covers the
@@ -60,7 +74,7 @@ time since the previous decision:
 
 The counts of a controller that is down are `None`: it reports nothing.
 
-## What the supervisor can do
+### What the supervisor can do
 
 | action | effect |
 |---|---|
@@ -87,7 +101,7 @@ The counts of a controller that is down are `None`: it reports nothing.
   new controller, also after an outage, until the next `assign_sink`. The
   built-in `failover` moves sinks only while their controller is down.
 
-## The `rules` supervisor
+### The `rules` supervisor
 
 A fixed policy to compare against. Every `interval` (60 s):
 
@@ -100,7 +114,7 @@ A fixed policy to compare against. Every `interval` (60 s):
 3. A region whose weakest node is below `low_battery_pct` (30%) reports
    every `slow_report` (60) s.
 
-### Results
+#### Results
 
 `multi_controller.json`: 100 nodes, 4 sinks, one controller per sink, 6 dB
 time-varying shadowing, controller 0 down from 300 to 600 s, `link-quality`,
@@ -129,7 +143,7 @@ What this shows:
   defaults. A sweep over the fixed settings finds that setting; the
   supervisor has to beat it to be worth its control traffic.
 
-## The `llm` supervisor
+### The `llm` supervisor
 
 ```json
 "control_plane": {"domains": "per_sink", "supervisor": "llm",
@@ -156,7 +170,7 @@ The supervisor and the controllers can both be language models
 (`--controllers llm` with `"supervisor": "llm"`). That gives a two-level
 hierarchy of agents: one per region, and one above them.
 
-## Write your own
+### Write your own
 
 ```python
 from ssdwsn.sim import Network, SimConfig, Supervisor, register_supervisor
@@ -199,7 +213,73 @@ Summary keys: `supervisor`, `supervisor_decisions`,
 `supervisor_actions_unchanged`, `supervisor_actions_lost`,
 `supervisor_parse_failures`, `supervisor_skipped`.
 
+## One learning agent per controller
+
+`ssdwsn.sim.marl.MultiAgentSDWSNEnv` is a multi-agent environment with
+PettingZoo's parallel API, without depending on PettingZoo. Each control
+domain is one agent: the decision logic of that domain's controller.
+
+```python
+from ssdwsn.sim import SimConfig
+from ssdwsn.sim.marl import MultiAgentSDWSNEnv
+
+env = MultiAgentSDWSNEnv(SimConfig.from_json("examples/scenarios/multi_controller.json"),
+                         base_controller="link-quality", step_interval=60, reward="local")
+obs, infos = env.reset(seed=1)              # dicts keyed by agent: "controller_0" ... "controller_3"
+while env.agents:
+    actions = {a: policy(a, obs[a]) for a in env.agents}
+    obs, rewards, terminations, truncations, infos = env.step(actions)
+```
+
+`examples/marl_independent_agents.py` trains one ε-greedy bandit per
+controller. Each picks its region's report interval from its own reward:
+
+```bash
+python examples/marl_independent_agents.py      # 3 episodes of 600 s, about 30 s
+```
+
+* **Observation.** The same as in the single-agent
+  [`SDWSNEnv`](SIMULATOR.md#learning-based-controllers-ssdwsnsimenvsdwsnenv),
+  built from that agent's controller's view: its own region from reports,
+  the rest from its peers' east-west updates. `obs["own"]` adds a mask of
+  the agent's region, the nodes whose reports reach it
+  (`env.own_nodes(agent)`).
+* **Action.** The `SDWSNEnv` format: `report_interval`, `beacon_interval`,
+  `aggregator`, `node_cost`, `reroute`, or a callable `f(api, view)`. The
+  agent's controller carries it out in-band.
+  * With `own_nodes_only` (default true), settings for nodes of other
+    regions are ignored and counted in `infos[agent]["ignored"]`.
+  * `node_cost` changes only the agent's own routing, so it may name any
+    node.
+* **Reward.** One of three:
+  * `"local"` (default): the delivery ratio of the data generated in the
+    agent's region during the step, minus `w_energy` (0.05) × radio mJ per
+    node of the region. A node belongs to the region of the sink it
+    reports to.
+  * `"shared"`: every agent gets the network-wide reward of `SDWSNEnv`.
+  * A function `reward(env, agent, region, network)`. `region` holds the
+    region's `generated`, `delivered`, `comm_energy_j` and `nodes` for the
+    step; `network` holds the counter deltas of `SDWSNEnv`.
+* **Info.** `infos[agent]` gives `domain`, `up`, `sinks`, `own_nodes`,
+  `known_nodes`, the region counts in `local`, and `ignored`.
+* **Episode.** It ends at `episode_time` (default `sim_time`). Then
+  `env.agents` is empty, and `truncations` is true for every agent.
+
+Scale the energy weight to the step length. 0.05 per mJ suits 10 s steps;
+over 60 s steps each node spends about 60 mJ on its radio, and the energy
+term swamps delivery. The example uses 0.01.
+
+With `control_plane.domains = "single"`, the environment has one agent, and
+its observation is that of `SDWSNEnv`. A `controller_outage` event leaves an
+agent in place: its controller is down, so it hears nothing and its actions
+have no effect until the controller recovers (`infos[agent]["up"]`).
+
 ## Tests
+
+`tests/test_marl.py` checks the parallel API, that the regions are disjoint
+and match the masks, the local and shared rewards, that an agent acts on its
+own region only, that the same seed gives the same episode, and the
+one-domain case.
 
 `tests/test_supervisor.py` checks:
 

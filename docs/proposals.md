@@ -231,6 +231,12 @@ obs, reward, terminated, truncated, info = env.step({"report_interval": {3: 20.0
 See `examples/rl_random_agent.py` and the [RL section](SIMULATOR.md#learning-based-controllers-ssdwsnsimenvsdwsnenv)
 of the reference for the observation, action and reward definitions.
 
+For multi-agent learning, `ssdwsn.sim.marl.MultiAgentSDWSNEnv` gives each
+controller of a multi-controller network its own agent, with PettingZoo's
+parallel API and a reward for its own region. See
+`examples/marl_independent_agents.py` and
+[one learning agent per controller](agents.md#one-learning-agent-per-controller).
+
 A language model fits the same loop: the `llm` controller turns the view
 into a prompt and the model's answer into checked in-band actions, with
 decision latency and a response cache that makes runs reproducible. See

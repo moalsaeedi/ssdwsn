@@ -99,7 +99,8 @@ class SDWSNEnv:
         if seed is not None:
             self.seed = seed
         if self.cfg.control_plane.domains != "single":
-            raise ValueError("SDWSNEnv drives one controller: use control_plane.domains = \"single\"")
+            raise ValueError("SDWSNEnv drives one controller: use control_plane.domains = \"single\", "
+                             "or ssdwsn.sim.marl.MultiAgentSDWSNEnv for one agent per controller")
         self.network = Network(self.cfg, self._make_controller(), seed=self.seed)
         self.n = self.network.n
         self.network.start()
@@ -145,34 +146,49 @@ class SDWSNEnv:
             value = value.tolist()
         return list(enumerate(value))
 
-    def _apply(self, action):
+    def _apply(self, action, ctrl=None, allowed=None):
+        """Execute ``action`` through ``ctrl`` (default: the controller). With
+        ``allowed`` (a set of nodes), the settings sent to other nodes are
+        ignored (node_cost, which only changes ctrl's own routing, is not);
+        returns how many were ignored."""
         if action is None:
-            return
-        ctrl = self.controller
+            return 0
+        ctrl = ctrl or self.controller
         api = ctrl.api
         if callable(action):
             action(api, ctrl.view)
-            return
+            return 0
         unknown = set(action) - {"report_interval", "beacon_interval", "aggregator", "node_cost", "reroute"}
         if unknown:
             raise KeyError("unknown action keys: %s" % ", ".join(sorted(unknown)))
         known = ctrl.view.nodes
-        for node, s in self._items(action.get("report_interval")):
-            if s is not None and node in known and not known[node].is_sink:
-                api.set_report_interval(int(node), float(s))
-        for node, s in self._items(action.get("beacon_interval")):
-            if s is not None and node in known:
-                api.set_beacon_interval(int(node), float(s))
-        for node, on in self._items(action.get("aggregator")):
-            if on is not None and node in known and not known[node].is_sink:
-                api.set_aggregator(int(node), bool(on))
-        for node, c in self._items(action.get("node_cost")):
-            if c is not None:
-                ctrl.node_cost[int(node)] = max(float(c), 1e-6)
+        ignored = 0
+
+        def items(key, everywhere=False):
+            nonlocal ignored
+            for node, v in self._items(action.get(key)):
+                if v is None:
+                    continue
+                if allowed is not None and not everywhere and int(node) not in allowed:
+                    ignored += 1
+                    continue
+                yield int(node), v
+        for node, s in items("report_interval"):
+            if node in known and not known[node].is_sink:
+                api.set_report_interval(node, float(s))
+        for node, s in items("beacon_interval"):
+            if node in known:
+                api.set_beacon_interval(node, float(s))
+        for node, on in items("aggregator"):
+            if node in known and not known[node].is_sink:
+                api.set_aggregator(node, bool(on))
+        for node, c in items("node_cost", everywhere=True):
+            ctrl.node_cost[node] = max(float(c), 1e-6)
         if action.get("reroute"):
             for node in list(known):
-                if not known[node].is_sink:
+                if not known[node].is_sink and (allowed is None or node in allowed):
                     api.remove_rule(node)
+        return ignored
 
     def _counters(self):
         m = self.network.metrics
@@ -192,9 +208,9 @@ class SDWSNEnv:
             "dead": len(m.deaths),
         }
 
-    def _observe(self):
+    def _observe(self, ctrl=None):
         net = self.network
-        view = self.controller.view
+        view = (ctrl or self.controller).view
         base = net.cfg.protocol.report_interval
         now = self.now
         degs = {i: len(view.successors(i)) for i in view.nodes}
