@@ -194,7 +194,7 @@ class SimNode:
             self._account_lost(frame, "node_dead")
         for q in self.pending.values():
             for _, uid, _ in q:
-                self.metrics.on_drop(uid, "node_dead")
+                self.metrics.on_drop(uid, "node_dead", self.idx)
         self.pending.clear()
         self.net.channel.node_died(self.idx)
         self.metrics.on_death(self.idx)
@@ -215,7 +215,7 @@ class SimNode:
             self._account_lost(frame, reason)
         for q in self.pending.values():
             for _, uid, _ in q:
-                self.metrics.on_drop(uid, reason)
+                self.metrics.on_drop(uid, reason, self.idx)
         self.pending.clear()
         self._aggr = []
         self.net.channel.node_died(self.idx)
@@ -339,7 +339,7 @@ class SimNode:
         ok = self.mac.send(packet, dst_idx, {"uid": uid, "type": packet.getType()})
         if not ok:
             if uid is not None:
-                self.metrics.on_drop(uid, "queue_overflow")
+                self.metrics.on_drop(uid, "queue_overflow", self.idx)
             else:
                 self.metrics.on_control_drop("queue_overflow")
         return ok
@@ -348,7 +348,7 @@ class SimNode:
         packet.decrementTtl()
         if packet.getTtl() == 0:
             if uid is not None:
-                self.metrics.on_drop(uid, "ttl_expired")
+                self.metrics.on_drop(uid, "ttl_expired", self.idx)
             else:
                 self.metrics.on_control_drop("ttl_expired")
             return False
@@ -388,7 +388,7 @@ class SimNode:
             return
         uid = frame.meta.get("uid")
         if uid is not None:
-            self.metrics.on_drop(uid, reason)
+            self.metrics.on_drop(uid, reason, self.idx)
         elif frame.dst != BROADCAST:
             self.metrics.on_control_drop(reason)
 
@@ -508,7 +508,7 @@ class SimNode:
         p.setTS(self.sim.now)
         self.metrics.on_generated(uid, self.idx, dst_idx)
         if dst_idx is None:
-            self.metrics.on_drop(uid, "no_route")
+            self.metrics.on_drop(uid, "no_route", self.idx)
             return
         self.route_data(p, uid)
 
@@ -520,7 +520,7 @@ class SimNode:
         if p.getSrc() != self.addr and p.getType() == ct.DATA:
             self.forwarded += 1
         if self.attack is not None and p.getSrc() != self.addr and self._attack_drops(p.getType() == ct.DATA):
-            self.metrics.on_drop(uid, "attack")
+            self.metrics.on_drop(uid, "attack", self.idx)
             self.metrics.event("attack_drop")
             return
         rule = self.flow_table.lookup(p.toIntArray(), self.status, self.sim.now)
@@ -540,7 +540,7 @@ class SimNode:
             if t == Action.FORWARD_U.value:
                 nh = self.net.idx_of(action.getNextHop())
                 if nh is None or nh == self.idx:
-                    self.metrics.on_drop(uid, "invalid_next_hop")
+                    self.metrics.on_drop(uid, "invalid_next_hop", self.idx)
                     return
                 self.forward(p, nh, uid)
                 return
@@ -548,7 +548,7 @@ class SimNode:
                 self.forward(p, BROADCAST, uid)
                 return
             if t == Action.DROP.value:
-                self.metrics.on_drop(uid, "rule_drop")
+                self.metrics.on_drop(uid, "rule_drop", self.idx)
                 return
             if t == Action.ASK.value:
                 self._table_miss(p, uid)
@@ -579,7 +579,7 @@ class SimNode:
         key = p.getDst().intValue()
         q = self.pending.setdefault(key, deque())
         if len(q) >= self.p.pending_buffer_size:
-            self.metrics.on_drop(uid, "pending_full")
+            self.metrics.on_drop(uid, "pending_full", self.idx)
             return
         q.append((p, uid, now))
         self.sim.schedule(self.p.pending_timeout, self._pending_timeout, key)
@@ -605,7 +605,7 @@ class SimNode:
         now = self.sim.now
         while q and now - q[0][2] >= self.p.pending_timeout - 1e-9:
             _, uid, _ = q.popleft()
-            self.metrics.on_drop(uid, "no_rule" if (self.parent is not None or self.is_sink) else "no_route")
+            self.metrics.on_drop(uid, "no_rule" if (self.parent is not None or self.is_sink) else "no_route", self.idx)
         if not q:
             del self.pending[key]
 

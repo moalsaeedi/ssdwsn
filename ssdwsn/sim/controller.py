@@ -34,10 +34,9 @@ import heapq
 import math
 
 from ssdwsn.data.addr import Addr
-from ssdwsn.openflow.entry import Entry
 from ssdwsn.openflow.packet import (AggrPacket, ConfigPacket, ConfigProperty, DataPacket,
                                     OpenPathPacket, ReportPacket, RequestPacket)
-from ssdwsn.sim.node import NO_ROUTE, byte_to_rssi, dst_rule, set_idle
+from ssdwsn.sim.node import NO_ROUTE, byte_to_rssi, dst_rule
 from ssdwsn.sim.radio import packet_error_rate
 from ssdwsn.util.constants import Constants as ct
 
@@ -364,6 +363,12 @@ class Controller:
     repair_paths = False
 
     def __init__(self, **params):
+        # a parameter must override a class attribute, so a misspelt name in
+        # controller_params raises instead of silently running the default
+        unknown = sorted(k for k in params if k.startswith("_") or not hasattr(type(self), k))
+        if unknown:
+            raise TypeError("%s: unknown controller parameter(s) %s; declare them as class attributes"
+                            % (type(self).__name__, ", ".join(unknown)))
         self.params = params
         for k, v in params.items():
             setattr(self, k, v)

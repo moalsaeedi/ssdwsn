@@ -5,7 +5,6 @@ from ssdwsn.util.mode import Config, Mode, report_times, should_drop_for_delay, 
 from ssdwsn.data.neighbor import neighbor_pages, reassemble_neighbors
 from ssdwsn.data.battery import Dischargable
 from ssdwsn.openflow.entry import Entry, expire_flow_entries, select_flow_match
-from ssdwsn.openflow.window import Window
 from ssdwsn.openflow.stat import Stat
 from ssdwsn.app.utilts import clip_unit_action, decode_forecast
 

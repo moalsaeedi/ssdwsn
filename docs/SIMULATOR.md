@@ -1,4 +1,8 @@
-# SSDWSN discrete-event simulator (`ssdwsn.sim`)
+# SSDWSN discrete-event simulator (`ssdwsn.sim`): reference
+
+This is the reference for the models, the metrics and their limits. For a
+guided start, see [getting-started.md](getting-started.md) and the
+[documentation index](README.md).
 
 `ssdwsn.sim` is a deterministic, discrete-event simulator of a software-defined
 wireless sensor network (SDN-WISE data plane, IEEE 802.15.4 radios). It is meant
@@ -39,6 +43,7 @@ Features at a glance:
 pip install -e .            # or: export PYTHONPATH=$PWD
 python -m ssdwsn.sim list   # registered controllers
 python -m ssdwsn.sim run -c examples/scenarios/grid49.json -j 4 -o results/grid49
+python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json --controller link-quality -o replay.html
 ```
 
 `run` evaluates every controller on every seed. It prints mean ± 95 % CI per
@@ -70,7 +75,14 @@ python -m ssdwsn.sim sweep -c examples/scenarios/grid49.json --param traffic.int
 Write a JSON Lines packet trace per run with `run --trace DIR`, or
 `Network(cfg, ctrl, seed, trace="run.jsonl")`. The record types are listed in
 `ssdwsn/sim/trace.py`: `tx`, `collision`, `corrupt`, `mac_fail`, `gen`,
-`deliver`, `drop`, `ctrl_in`, `ctrl_out`, `death` and `event`.
+`deliver`, `drop` (with the `node` that dropped the packet), `ctrl_drop`,
+`ctrl_in`, `ctrl_out`, `death` and `event`.
+
+`replay` records one run into a self-contained HTML player, optionally with
+the result table of a full experiment and an MP4 export: see
+[replay.md](replay.md). `Network.every(interval, fn)` adds a read-only probe
+that is called every `interval` simulated seconds; it draws no random
+numbers, so it does not change the results.
 
 Example scenarios in `examples/scenarios/`:
 
@@ -120,8 +132,14 @@ runs, stats = run_experiment(cfg, ["shortest-path", "link-quality"], seeds=range
    ```
 
    `--plugin` accepts a `.py` file or an importable module. Pass parameters
-   through the scenario file, e.g. `"controller_params": {"my-proposal": {"alpha": 2}}`;
-   they become attributes of the controller instance.
+   through the scenario file, e.g. `"controller_params": {"my-proposal": {"alpha": 2}}`,
+   on the command line with `--set controller_params.my-proposal.alpha=2`, or
+   sweep them with `sweep --param controller_params.my-proposal.alpha`. They
+   become attributes of the controller instance. A parameter must override a
+   class attribute, so a misspelt name raises an error instead of silently
+   running the default.
+
+   The workflow, from a first run to a paper, is in [proposals.md](proposals.md).
 
 ### Controller override points
 
@@ -303,6 +321,10 @@ the action is undone, and a node selection. The selection is `nodes`,
 
 Attackers keep reporting normally, so the controller cannot see them unless a
 proposal detects them.
+
+`net.events.log` records what each event did: `t`, `action`, the `nodes` it
+acted on and its other `params`, plus an entry with `"end": True` when an
+event with a `duration` is undone. [testbed.md](testbed.md) has examples.
 
 ### Data plane (`node.py`, `flowtable.py`)
 This follows SDN-WISE:

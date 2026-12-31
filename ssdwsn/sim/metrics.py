@@ -6,7 +6,7 @@ measurement window ``[warmup, end]``.
 """
 
 import math
-from collections import Counter, defaultdict
+from collections import Counter
 
 PACKET_TYPE_NAMES = {0: "data", 1: "beacon", 2: "report", 3: "request", 4: "response",
                      5: "open_path", 6: "config", 7: "reg_proxy", 8: "aggr"}
@@ -137,12 +137,15 @@ class Metrics:
         if self.generated[uid][0] >= self.warmup:
             self.payload_bits_delivered += 8 * payload_bytes
 
-    def on_drop(self, uid, reason):
+    def on_drop(self, uid, reason, node=None):
         if uid is None:
             return
         self.drop_reasons[reason] += 1
         if self.tracer is not None:
-            self.tracer.write("drop", uid=uid, reason=reason)
+            if node is None:
+                self.tracer.write("drop", uid=uid, reason=reason)
+            else:
+                self.tracer.write("drop", uid=uid, reason=reason, node=node)
         if uid not in self.dropped and uid not in self.delivered:
             self.dropped[uid] = reason
 
