@@ -1,0 +1,19 @@
+{
+  "name": "testbed_faults",
+  "description": "Resilience test: a 49-node grid with a correlated regional crash (recovering after 3 min), a pulsed jammer, a 1-minute controller outage, and selective forwarding by the 3 busiest forwarders.",
+  "sim_time": 1200,
+  "warmup": 120,
+  "seeds": [1, 2, 3, 4, 5],
+  "controllers": ["shortest-path", "link-quality"],
+  "controller_params": {"link-quality": {"repair_paths": true}},
+  "topology": {"type": "grid", "nodes": 49, "spacing": 30, "sink_position": "center"},
+  "radio": {"propagation": "log_normal_shadowing", "path_loss_exponent": 3.0, "shadowing_std_db": 4.0},
+  "traffic": {"model": "periodic", "interval": 5.0, "payload_bytes": 20, "destination": "sink"},
+  "protocol": {"beacon_interval": 5.0, "report_interval": 5.0, "rule_idle_timeout": 30, "rule_hard_timeout": 120},
+  "events": [
+    {"at": 300, "action": "fail", "region": [150, 150, 40], "duration": 180},
+    {"at": 500, "action": "jammer", "position": [45, 45], "power_dbm": 0, "duration": 120, "period": 2.0, "on_time": 0.5},
+    {"at": 700, "action": "controller_outage", "duration": 60},
+    {"at": 850, "action": "attack", "type": "selective_forwarding", "busiest": 3, "drop_probability": 0.7}
+  ]
+}

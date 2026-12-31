@@ -28,6 +28,7 @@ class Metrics:
         self.sim = sim
         self.warmup = warmup
         self.network = None
+        self.tracer = None
         self.generated = {}         # uid -> (t, src, dst)
         self.delivered = {}         # uid -> (t, hops)
         self.dropped = {}           # uid -> reason (first drop only)
@@ -84,12 +85,23 @@ class Metrics:
         self.frames_all[name] += 1
         self.bytes_tx[name] += frame.nbytes
         self.airtime[name] += dur
+        if self.tracer is not None:
+            self.tracer.write("tx", node=frame.src, dst=frame.dst, kind=frame.kind, type=name,
+                              bytes=frame.nbytes, dur=round(dur, 7))
 
     def on_collision(self, frame, receiver):
         self.collisions += 1
+        if self.tracer is not None:
+            self.tracer.write("collision", node=receiver, src=frame.src, type=self._ptype(frame))
 
     def on_corruption(self, frame, receiver):
         self.corruptions += 1
+        if self.tracer is not None:
+            self.tracer.write("corrupt", node=receiver, src=frame.src, type=self._ptype(frame))
+
+    @staticmethod
+    def _ptype(frame):
+        return "ack" if frame.kind == "ack" else PACKET_TYPE_NAMES.get(frame.packet.getType(), "other")
 
     def on_cca_busy(self, node):
         self.cca_busy += 1
@@ -102,18 +114,26 @@ class Metrics:
 
     def on_mac_failure(self, frame, reason):
         self.mac_failures[reason] += 1
+        if self.tracer is not None:
+            self.tracer.write("mac_fail", node=frame.src, dst=frame.dst, type=self._ptype(frame), reason=reason)
 
     def event(self, name, n=1):
         self.events[name] += n
+        if self.tracer is not None:
+            self.tracer.write("event", name=name, n=n)
 
     # -- data packets -----------------------------------------------------
     def on_generated(self, uid, src, dst):
         self.generated[uid] = (self.sim.now, src, dst)
+        if self.tracer is not None:
+            self.tracer.write("gen", uid=uid, src=src, dst=dst)
 
     def on_delivered(self, uid, hops, payload_bytes):
         if uid in self.delivered or uid not in self.generated:
             return
         self.delivered[uid] = (self.sim.now, hops)
+        if self.tracer is not None:
+            self.tracer.write("deliver", uid=uid, hops=hops, delay=round(self.sim.now - self.generated[uid][0], 7))
         if self.generated[uid][0] >= self.warmup:
             self.payload_bits_delivered += 8 * payload_bytes
 
@@ -121,11 +141,15 @@ class Metrics:
         if uid is None:
             return
         self.drop_reasons[reason] += 1
+        if self.tracer is not None:
+            self.tracer.write("drop", uid=uid, reason=reason)
         if uid not in self.dropped and uid not in self.delivered:
             self.dropped[uid] = reason
 
     def on_control_drop(self, reason):
         self.ctrl_drop_reasons[reason] += 1
+        if self.tracer is not None:
+            self.tracer.write("ctrl_drop", reason=reason)
 
     def on_report_generated(self):
         if self.sim.now >= self.warmup:
@@ -137,6 +161,8 @@ class Metrics:
 
     def on_death(self, idx):
         self.deaths[idx] = self.sim.now
+        if self.tracer is not None:
+            self.tracer.write("death", node=idx)
 
     # -- time series ------------------------------------------------------
     def sample(self):

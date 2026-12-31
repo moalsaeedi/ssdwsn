@@ -165,6 +165,15 @@ class EnergyConfig:
     listen_duty_cycle: float = 1.0
     #: include the MCU active current in the consumed energy
     count_mcu: bool = True
+    #: energy harvesting (battery nodes): mean power for "constant", peak power
+    #: for "solar" (half-sine daylight, zero at night); 0 disables it
+    harvest_power_mw: float = 0.0
+    harvest_profile: str = "constant"
+    harvest_period_s: float = 86400.0
+    #: shifts the solar profile: t = 0 is sunrise when phase is 0
+    harvest_phase_s: float = 0.0
+    #: storage capacity (J) that harvesting can fill; None = initial energy
+    battery_capacity_j: Optional[float] = None
 
 
 @dataclass
@@ -295,6 +304,9 @@ class SimConfig:
     protocol: ProtocolConfig = field(default_factory=ProtocolConfig)
     traffic: TrafficConfig = field(default_factory=TrafficConfig)
     dynamics: DynamicsConfig = field(default_factory=DynamicsConfig)
+    #: scheduled scenario events (faults, attacks, jamming, link degradation,
+    #: controller outages); see ssdwsn.sim.events
+    events: List[dict] = field(default_factory=list)
 
     # ------------------------------------------------------------------
     @classmethod
@@ -341,6 +353,12 @@ class SimConfig:
             errors.append("traffic.model must be periodic, poisson, burst or none")
         if self.traffic.destination not in ("sink", "random", "target"):
             errors.append("traffic.destination must be sink, random or target")
+        if self.energy.harvest_profile not in ("constant", "solar"):
+            errors.append("energy.harvest_profile must be constant or solar")
+        if self.energy.harvest_power_mw < 0 or self.energy.harvest_period_s <= 0:
+            errors.append("energy: harvest_power_mw >= 0 and harvest_period_s > 0")
+        from ssdwsn.sim.events import validate_events
+        errors.extend(validate_events(self.events))
         d = self.dynamics
         if d.mobility not in ("none", "random_waypoint"):
             errors.append("dynamics.mobility must be none or random_waypoint")

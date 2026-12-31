@@ -240,6 +240,20 @@ class Channel:
                     nj.mac.on_rx_end(j in ok or (frame.dst != j and frame.dst != BROADCAST
                                                  and not nj.overhears))
 
+    def external_interference(self, powers_mw, on):
+        """Add (``on``) or remove a non-802.15.4 interferer (e.g. a jammer):
+        ``powers_mw`` maps node index -> received power. It raises the sensed
+        energy (CCA) and the interference of ongoing receptions."""
+        now = self.sim.now
+        sign = 1.0 if on else -1.0
+        for j, p in powers_mw.items():
+            self.signal_mw[j] += sign * p
+            if self.signal_mw[j] < 1e-15:
+                self.signal_mw[j] = 0.0
+            rec = self.locked[j]
+            if rec is not None:
+                rec.interference_changed(now, self.signal_mw[j] - rec.power_mw, self)
+
     def node_died(self, j):
         rec = self.locked[j]
         if rec is not None:

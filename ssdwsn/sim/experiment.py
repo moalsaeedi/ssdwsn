@@ -17,6 +17,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from ssdwsn.sim.config import SimConfig
 from ssdwsn.sim.network import Network
+from ssdwsn.sim.trace import Tracer
 
 # two-sided 95% Student-t critical values, df = 1..30
 _T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
@@ -58,20 +59,30 @@ def load_plugins(plugins):
 
 
 def _run_one(args):
-    cfg_dict, controller, seed, plugins, keep_series = args
+    cfg_dict, controller, seed, plugins, keep_series = args[:5]
+    trace_dir = args[5] if len(args) > 5 else None
     load_plugins(plugins)
     cfg = SimConfig.from_dict(cfg_dict)
-    net = Network(cfg, controller, seed=seed)
-    summary = net.run()
+    tracer = None
+    if trace_dir:
+        os.makedirs(trace_dir, exist_ok=True)
+        tracer = Tracer(os.path.join(trace_dir, "%s_%s_seed%d.jsonl" % (cfg.name, controller, seed)))
+    net = Network(cfg, controller, seed=seed, trace=tracer)
+    try:
+        summary = net.run()
+    finally:
+        if tracer is not None:
+            tracer.close()
     return summary, (net.metrics.samples if keep_series else None)
 
 
 def run_experiment(cfg, controllers=None, seeds=None, jobs=1, plugins=None, out_dir=None,
-                   keep_series=True, progress=None):
+                   keep_series=True, progress=None, trace_dir=None):
     """Run ``controllers`` x ``seeds`` and return ``(runs, summary)``.
 
     ``runs`` is a list of per-run metric dicts, ``summary`` maps
-    controller -> metric -> {mean, std, ci95, n}.
+    controller -> metric -> {mean, std, ci95, n}. With ``trace_dir`` every run
+    writes a JSON Lines packet trace there (see ssdwsn.sim.trace).
     """
     if not isinstance(cfg, SimConfig):
         cfg = SimConfig.from_dict(cfg)
@@ -79,7 +90,7 @@ def run_experiment(cfg, controllers=None, seeds=None, jobs=1, plugins=None, out_
     seeds = list(seeds or cfg.seeds)
     load_plugins(plugins)
     cfg_dict = cfg.to_dict()
-    tasks = [(cfg_dict, c, s, plugins, keep_series) for c in controllers for s in seeds]
+    tasks = [(cfg_dict, c, s, plugins, keep_series, trace_dir) for c in controllers for s in seeds]
     results = []
     if jobs and jobs > 1:
         with ProcessPoolExecutor(max_workers=jobs) as ex:
@@ -99,6 +110,38 @@ def run_experiment(cfg, controllers=None, seeds=None, jobs=1, plugins=None, out_
         write_results(out_dir, cfg, runs, summary, [r[1] for r in results] if keep_series else None,
                       baseline=controllers[0])
     return runs, summary
+
+
+def run_sweep(cfg, param, values, controllers=None, seeds=None, jobs=1, plugins=None, progress=None):
+    """Repeat the experiment for every value of the configuration key ``param``
+    (dotted, e.g. ``traffic.interval``). Returns ``[(value, runs, summary)]``."""
+    if not isinstance(cfg, SimConfig):
+        cfg = SimConfig.from_dict(cfg)
+    out = []
+    for v in values:
+        c = cfg.copy(**{param: v})
+        c.name = "%s_%s=%s" % (cfg.name, param, v)
+        runs, summary = run_experiment(c, controllers, seeds, jobs=jobs, plugins=plugins,
+                                       keep_series=False, progress=progress)
+        for r in runs:
+            r["sweep_param"], r["sweep_value"] = param, v
+        out.append((v, runs, summary))
+    return out
+
+
+def write_sweep_csv(path, param, results, metrics=None):
+    """Long-format CSV: param, value, controller, metric, mean, std, ci95, n."""
+    import csv
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["param", "value", "controller", "metric", "mean", "std", "ci95", "n"])
+        for v, _, summary in results:
+            for ctrl, ms in summary.items():
+                for m, st in sorted(ms.items()):
+                    if metrics and m not in metrics:
+                        continue
+                    w.writerow([param, v, ctrl, m, st["mean"], st["std"], st["ci95"], st["n"]])
 
 
 def numeric_metrics(runs):

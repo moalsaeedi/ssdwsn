@@ -38,6 +38,12 @@ class Mac:
         self.sending_ack = False
         self.max_queue_seen = 0
         self.ifs_until = 0.0
+        self.retired = False
+
+    @property
+    def up(self):
+        """The node is alive and this MAC instance is still its MAC."""
+        return self.node.alive and not self.retired
 
     def start(self):
         """Called once when the node starts (duty-cycled MACs schedule wake-ups)."""
@@ -67,13 +73,14 @@ class Mac:
         self.queue.clear()
         self.current = None
         self.state = "dead"
+        self.retired = True
         if self.ack_timer is not None:
             self.ack_timer.cancel()
         return dropped
 
     # ------------------------------------------------------------------
     def _next(self):
-        if not self.node.alive:
+        if not self.up:
             return
         if not self.queue:
             self.state = "idle"
@@ -93,7 +100,7 @@ class Mac:
             self.ifs_until = max(self.ifs_until, self.sim.now + ifs)
 
     def _start_csma(self):
-        if not self.node.alive or self.current is None:
+        if not self.up or self.current is None:
             return
         self.nb = 0
         self.be = self.cfg.min_be
@@ -105,7 +112,7 @@ class Mac:
         self.sim.schedule(slots * self.cfg.unit_backoff_s, self._cca_start)
 
     def _cca_start(self):
-        if not self.node.alive or self.state != "backoff":
+        if not self.up or self.state != "backoff":
             return
         wait = self.ifs_until - self.sim.now
         if wait > 1e-12:
@@ -116,7 +123,7 @@ class Mac:
         self.sim.schedule(self.cfg.cca_duration_s, self._cca_end)
 
     def _cca_end(self):
-        if not self.node.alive or self.state != "cca":
+        if not self.up or self.state != "cca":
             return
         busy = (self.ch.is_busy(self.idx, self.radio.cca_threshold_dbm)
                 or self.ch.transmitting[self.idx] is not None)
@@ -133,7 +140,7 @@ class Mac:
         self.sim.schedule(self.cfg.turnaround_s, self._transmit)
 
     def _transmit(self):
-        if not self.node.alive or self.state != "turnaround":
+        if not self.up or self.state != "turnaround":
             return
         if self.ch.transmitting[self.idx] is not None:
             # an ACK is being sent right now: retry the CCA later
@@ -149,7 +156,7 @@ class Mac:
             self.sending_ack = False
             self._set_ifs(frame.nbytes)
             return
-        if not self.node.alive or frame is not self.current:
+        if not self.up or frame is not self.current:
             return
         if frame.dst == BROADCAST or not self.cfg.use_acks:
             self._set_ifs(frame.nbytes)
@@ -217,7 +224,7 @@ class Mac:
         self.sim.schedule(self.cfg.turnaround_s, self._tx_ack, ack)
 
     def _tx_ack(self, ack):
-        if not self.node.alive or self.ch.transmitting[self.idx] is not None:
+        if not self.up or self.ch.transmitting[self.idx] is not None:
             self.sending_ack = False
             return
         self.ch.transmit(ack)
@@ -280,17 +287,17 @@ class LplMac(Mac):
 
     # -- radio state -----------------------------------------------------
     def _radio_on(self):
-        if not self.node.radio_on and self.node.alive:
+        if not self.node.radio_on and self.up:
             self.node.radio_on = True
             self.node.energy.set_state(LISTEN, self.sim.now)
 
     def _radio_off(self):
-        if self.node.radio_on and self.node.alive:
+        if self.node.radio_on and self.up:
             self.node.radio_on = False
             self.node.energy.set_state(SLEEP, self.sim.now)
 
     def _maybe_sleep(self):
-        if self.always_on or not self.node.alive or not self.node.radio_on:
+        if self.always_on or not self.up or not self.node.radio_on:
             return
         now = self.sim.now
         if now < self.awake_until - 1e-12:
@@ -304,7 +311,7 @@ class LplMac(Mac):
 
     # -- periodic channel check ------------------------------------------
     def _wake(self):
-        if not self.node.alive:
+        if not self.up:
             return
         self.sim.schedule(self.period, self._wake)
         self._cca_round = 0
@@ -314,7 +321,7 @@ class LplMac(Mac):
         self.sim.schedule(self.cfg.cca_duration_s, self._wake_cca)
 
     def _wake_cca(self):
-        if not self.node.alive:
+        if not self.up:
             return
         if (self.ch.locked[self.idx] is not None
                 or self.ch.is_busy(self.idx, self.cca_thr)):
@@ -329,7 +336,7 @@ class LplMac(Mac):
         self._maybe_sleep()
 
     def _next_cca(self):
-        if not self.node.alive:
+        if not self.up:
             return
         self._radio_on()
         self.sim.schedule(self.cfg.cca_duration_s, self._wake_cca)
@@ -360,7 +367,7 @@ class LplMac(Mac):
         return ref + k * self.period - lead
 
     def _next(self):
-        if not self.node.alive:
+        if not self.up:
             return
         if not self.queue:
             self.state = "idle"
@@ -378,7 +385,7 @@ class LplMac(Mac):
             self._begin_send()
 
     def _begin_send(self):
-        if not self.node.alive or self.current is None:
+        if not self.up or self.current is None:
             return
         self._radio_on()
         self.nb = 0
@@ -392,7 +399,7 @@ class LplMac(Mac):
         self.sim.schedule(self.cfg.cca_duration_s, self._cca_end)
 
     def _cca_end(self):
-        if not self.node.alive or self.state != "cca":
+        if not self.up or self.state != "cca":
             return
         if self._tx_cca_left <= 0:
             self._tx_cca_left = self.cfg.lpl_tx_cca_count
@@ -418,12 +425,12 @@ class LplMac(Mac):
         self.sim.schedule(self.cfg.turnaround_s, self._transmit)
 
     def _cca_again(self):
-        if not self.node.alive or self.state != "cca":
+        if not self.up or self.state != "cca":
             return
         self.sim.schedule(self.cfg.cca_duration_s, self._cca_end)
 
     def _transmit(self):
-        if not self.node.alive or self.state != "turnaround":
+        if not self.up or self.state != "turnaround":
             return
         if self.ch.transmitting[self.idx] is not None:
             self._backoff()
@@ -441,7 +448,7 @@ class LplMac(Mac):
         self.ch.transmit(self.current)
 
     def _strobe_next(self):
-        if not self.node.alive or self.current is None or self.state != "strobe":
+        if not self.up or self.current is None or self.state != "strobe":
             return
         if self.ch.transmitting[self.idx] is not None or self.sending_ack:
             self.sim.schedule(self.cfg.turnaround_s, self._strobe_next)
@@ -456,7 +463,7 @@ class LplMac(Mac):
             self._set_ifs(frame.nbytes)
             self._maybe_sleep()
             return
-        if not self.node.alive or frame is not self.current:
+        if not self.up or frame is not self.current:
             return
         if frame.dst == BROADCAST or not self.cfg.use_acks:
             gap = self.cfg.lpl_broadcast_gap_s
@@ -506,7 +513,7 @@ class LplMac(Mac):
         self._maybe_sleep()
 
     def _resume(self, then):
-        if not self.node.alive or self.current is None or self.state != "backoff_wait":
+        if not self.up or self.current is None or self.state != "backoff_wait":
             return
         self._radio_on()
         then()

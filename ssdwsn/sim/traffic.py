@@ -50,6 +50,9 @@ class TrafficGenerator:
     def _fire(self, idx, rng):
         node = self.net.nodes[idx]
         if not node.alive:
+            if node.failed:
+                # a crashed sensor generates nothing but resumes after recovery
+                self.sim.schedule(self._next_gap(rng), self._fire, idx, rng)
             return
         count = self.cfg.burst_size if self.cfg.model == "burst" else 1
         for _ in range(count):

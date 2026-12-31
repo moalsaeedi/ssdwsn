@@ -11,6 +11,9 @@ from ssdwsn.sim.engine import Simulator
 from ssdwsn.sim.metrics import Metrics
 from ssdwsn.sim.node import SimNode
 from ssdwsn.sim.dynamics import LinkDynamics
+from ssdwsn.sim.events import EventScheduler
+from ssdwsn.sim.metrics import PACKET_TYPE_NAMES
+from ssdwsn.sim.trace import Tracer
 from ssdwsn.sim.radio import LinkModel, max_range
 from ssdwsn.sim.traffic import TrafficGenerator
 
@@ -25,7 +28,8 @@ class Network:
     #: data-plane class; subclass SimNode and set this to evaluate node-side proposals
     node_class = SimNode
 
-    def __init__(self, cfg=None, controller="shortest-path", seed=None, topology=None, node_class=None):
+    def __init__(self, cfg=None, controller="shortest-path", seed=None, topology=None, node_class=None,
+                 trace=None):
         self.cfg = (cfg or SimConfig()).validate()
         self.seed = self.cfg.seed if seed is None else seed
         self.sim = Simulator(self.seed)
@@ -59,6 +63,12 @@ class Network:
         self.controller = controller
         self.traffic = TrafficGenerator(self)
         self.dynamics = LinkDynamics(self)
+        self.events = EventScheduler(self)
+        self.tracer = None
+        if trace is not None:
+            self.tracer = trace if isinstance(trace, Tracer) else Tracer(trace)
+            self.tracer.bind(self.sim)
+            self.metrics.tracer = self.tracer
         self.wall_time = None
         self._started = False
 
@@ -88,11 +98,33 @@ class Network:
         return self._idx.get(addr.intValue())
 
     # -- sink <-> controller out-of-band link ------------------------------
+    #: False during a scenario "controller_outage": packets to and from the
+    #: controller are lost
+    controller_up = True
+
     def to_controller(self, packet, sink_idx):
+        if not self.controller_up:
+            self.metrics.event("controller_outage_drop")
+            return
         d = self.cfg.protocol.controller_link_delay + self.cfg.protocol.controller_processing_delay
-        self.sim.schedule(d, self.controller.packet_in, packet, sink_idx)
+        self.sim.schedule(d, self._packet_in, packet, sink_idx)
+
+    def _packet_in(self, packet, sink_idx):
+        if not self.controller_up:
+            self.metrics.event("controller_outage_drop")
+            return
+        if self.tracer is not None:
+            self.tracer.write("ctrl_in", node=sink_idx, type=PACKET_TYPE_NAMES.get(packet.getType(), "other"),
+                              src=self.idx_of(packet.getSrc()))
+        self.controller.packet_in(packet, sink_idx)
 
     def from_controller(self, packet, sink_idx, path):
+        if not self.controller_up:
+            self.metrics.event("controller_outage_drop")
+            return
+        if self.tracer is not None:
+            self.tracer.write("ctrl_out", node=sink_idx, type=PACKET_TYPE_NAMES.get(packet.getType(), "other"),
+                              path=list(path) if path else None)
         d = self.cfg.protocol.controller_link_delay
         self.sim.schedule(d, self.nodes[sink_idx].inject_downstream, packet, path)
 
@@ -128,6 +160,7 @@ class Network:
                 nd = self.nodes[v]
                 nd.parent, nd.hops, nd.sink = u, hops[u] + 1, self.nodes[u].sink
                 nd.static_parent = True
+                nd._static_route = (nd.parent, nd.hops, nd.sink)
                 hops[v] = hops[u] + 1
                 q.append(v)
 
@@ -142,6 +175,7 @@ class Network:
         for n in self.nodes:
             n.start()
         self.traffic.start()
+        self.events.start()
         self.sim.schedule(1.0, self._energy_timer)
         if self.cfg.warmup > 0:
             self.sim.schedule_at(self.cfg.warmup, self.metrics.start_measurement)
@@ -154,7 +188,11 @@ class Network:
         """Run to ``until`` (default: cfg.sim_time) and return the metrics summary."""
         t0 = _time.perf_counter()
         self.start()
-        self.sim.run(self.cfg.sim_time if until is None else until)
+        try:
+            self.sim.run(self.cfg.sim_time if until is None else until)
+        finally:
+            if self.tracer is not None:
+                self.tracer.flush()
         self.wall_time = _time.perf_counter() - t0
         return self.summary()
 
