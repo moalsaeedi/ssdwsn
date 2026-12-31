@@ -121,7 +121,7 @@ replay.render_video("replay.html", "replay.mp4", seconds=45)
 |---|---|---|
 | `testbed_faults.json` | regional crash, pulsed jammer, controller outage, selective forwarding | [MP4](media/testbed_faults.mp4) |
 | `dynamic_links.json` | walking nodes and time-varying links | [MP4](media/dynamic_links.mp4) |
-| `lpl_grid49.json` | ContikiMAC-style low-power listening: broadcast strobes and 176 ms delays | [MP4](media/lpl_grid49.mp4) |
+| `lpl_grid49.json` | ContikiMAC-style low-power listening: broadcast strobes and delays of about 160 ms | [MP4](media/lpl_grid49.mp4) |
 
 ## Size and limits
 
