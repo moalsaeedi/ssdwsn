@@ -1,0 +1,389 @@
+{
+ "design": {
+  "conditions": [
+   [
+    [
+     "node_death"
+    ],
+    3
+   ],
+   [
+    [
+     "link_loss",
+     "node_death"
+    ],
+    2
+   ],
+   [
+    [
+     "node_death",
+     "energy_hotspot"
+    ],
+    3
+   ],
+   [
+    [
+     "localisation_drift",
+     "node_death"
+    ],
+    3
+   ],
+   [
+    [
+     "controller_partition",
+     "stuck_robot"
+    ],
+    3
+   ],
+   [
+    [
+     "faulty_telemetry",
+     "rule_corruption"
+    ],
+    3
+   ]
+  ],
+  "splits": [
+   "seen_random_geometric",
+   "unseen_clustered"
+  ],
+  "semantics": [
+   "legacy_fixed_5s_phase_shift",
+   "corrected_variable_period"
+  ],
+  "agents": [
+   "decoupled",
+   "co_control"
+  ],
+  "repeats": 5,
+  "snapshot_epochs": [
+   35,
+   59
+  ],
+  "snapshot_sim_time_s": 130.0,
+  "traffic_start_s": 10.0,
+  "wall_s": 467.4
+ },
+ "n_rows": 240,
+ "agents": {
+  "decoupled": {
+   "n": 120,
+   "epoch_pass": 0.65,
+   "epoch_coverage": 0.914,
+   "epoch_pdr": 0.969,
+   "epoch_energy_mc": 1040709,
+   "epoch_propulsion_mc": 308753,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.8915,
+   "pf_pdr": 0.6821,
+   "pf_energy_mc_per_120s": 6954.8,
+   "pf_ctrl_per_120s": 1339.9,
+   "harmful_total": 2,
+   "collisions_total": 0,
+   "legacy_fixed_5s_phase_shift": {
+    "epoch_pass": 0.65,
+    "pf_pass_proxy": 0,
+    "pf_coverage": 0.8917,
+    "pf_pdr": 0.6889,
+    "pf_ctrl_per_120s": 1334.8,
+    "pf_energy_mc_per_120s": 6940.1
+   },
+   "corrected_variable_period": {
+    "epoch_pass": 0.65,
+    "pf_pass_proxy": 0,
+    "pf_coverage": 0.8913,
+    "pf_pdr": 0.6753,
+    "pf_ctrl_per_120s": 1345.0,
+    "pf_energy_mc_per_120s": 6969.6
+   }
+  },
+  "co_control": {
+   "n": 120,
+   "epoch_pass": 0.9,
+   "epoch_coverage": 0.9538,
+   "epoch_pdr": 0.9739,
+   "epoch_energy_mc": 871385,
+   "epoch_propulsion_mc": 167854,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.9173,
+   "pf_pdr": 0.6677,
+   "pf_energy_mc_per_120s": 6881.1,
+   "pf_ctrl_per_120s": 1031.7,
+   "harmful_total": 0,
+   "collisions_total": 0,
+   "legacy_fixed_5s_phase_shift": {
+    "epoch_pass": 0.9,
+    "pf_pass_proxy": 0,
+    "pf_coverage": 0.917,
+    "pf_pdr": 0.6634,
+    "pf_ctrl_per_120s": 1067.4,
+    "pf_energy_mc_per_120s": 6976.0
+   },
+   "corrected_variable_period": {
+    "epoch_pass": 0.9,
+    "pf_pass_proxy": 0,
+    "pf_coverage": 0.9177,
+    "pf_pdr": 0.672,
+    "pf_ctrl_per_120s": 995.9,
+    "pf_energy_mc_per_120s": 6786.2
+   }
+  }
+ },
+ "co_minus_decoupled": {
+  "epoch_pass": {
+   "mean": 0.25,
+   "ci95": [
+    0.15,
+    0.3667
+   ],
+   "median": 0.0,
+   "wins": 30,
+   "losses": 0,
+   "ties": 90,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "epoch_coverage": {
+   "mean": 0.0398,
+   "ci95": [
+    0.0284,
+    0.0519
+   ],
+   "median": 0.0293,
+   "wins": 70,
+   "losses": 4,
+   "ties": 46,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "epoch_pdr": {
+   "mean": 0.0049,
+   "ci95": [
+    0.0009,
+    0.0101
+   ],
+   "median": 0.0,
+   "wins": 18,
+   "losses": 0,
+   "ties": 102,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "epoch_energy_mc": {
+   "mean": -169324.2833,
+   "ci95": [
+    -212987.2333,
+    -129397.75
+   ],
+   "median": -106704.0,
+   "wins": 21,
+   "losses": 99,
+   "ties": 0,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "epoch_energy_ratio": {
+   "mean": 0.8608,
+   "ci95": [
+    0.8334,
+    0.887
+   ],
+   "median": 0.8789,
+   "wins": 120,
+   "losses": 0,
+   "ties": 0,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "pf_pass_proxy": {
+   "mean": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "median": 0.0,
+   "wins": 0,
+   "losses": 0,
+   "ties": 120,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "pf_coverage": {
+   "mean": 0.0258,
+   "ci95": [
+    0.0068,
+    0.0442
+   ],
+   "median": 0.0,
+   "wins": 53,
+   "losses": 17,
+   "ties": 50,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "pf_pdr": {
+   "mean": -0.0144,
+   "ci95": [
+    -0.0309,
+    0.0
+   ],
+   "median": 0.0028,
+   "wins": 65,
+   "losses": 53,
+   "ties": 2,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "pf_energy_mc_per_120s": {
+   "mean": -73.7408,
+   "ci95": [
+    -90.6833,
+    -55.1375
+   ],
+   "median": -54.4,
+   "wins": 44,
+   "losses": 76,
+   "ties": 0,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "pf_energy_ratio": {
+   "mean": 0.9898,
+   "ci95": [
+    0.9874,
+    0.9925
+   ],
+   "median": 0.9928,
+   "wins": 120,
+   "losses": 0,
+   "ties": 0,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "pf_ctrl_per_120s": {
+   "mean": -308.2708,
+   "ci95": [
+    -340.8542,
+    -277.075
+   ],
+   "median": -305.25,
+   "wins": 1,
+   "losses": 119,
+   "ties": 0,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "combined_energy_proxy_mc": {
+   "mean": -141175.4948,
+   "ci95": [
+    -183400.2594,
+    -101334.85
+   ],
+   "median": -92691.4375,
+   "wins": 9,
+   "losses": 111,
+   "ties": 0,
+   "n_instances": 120,
+   "n_clusters": 60
+  },
+  "combined_energy_ratio": {
+   "mean": 0.7084,
+   "ci95": [
+    0.6491,
+    0.7687
+   ],
+   "median": 0.7309,
+   "wins": 120,
+   "losses": 0,
+   "ties": 0,
+   "n_instances": 120,
+   "n_clusters": 60
+  }
+ },
+ "by_condition": {
+  "controller_partition+stuck_robot|co_control": {
+   "n": 20,
+   "epoch_pass": 1,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 1.0,
+   "pf_pdr": 0.728
+  },
+  "controller_partition+stuck_robot|decoupled": {
+   "n": 20,
+   "epoch_pass": 1,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 1.0,
+   "pf_pdr": 0.713
+  },
+  "faulty_telemetry+rule_corruption|co_control": {
+   "n": 20,
+   "epoch_pass": 1,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 1.0,
+   "pf_pdr": 0.764
+  },
+  "faulty_telemetry+rule_corruption|decoupled": {
+   "n": 20,
+   "epoch_pass": 1,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 1.0,
+   "pf_pdr": 0.753
+  },
+  "link_loss+node_death|co_control": {
+   "n": 20,
+   "epoch_pass": 0.6,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.735,
+   "pf_pdr": 0.523
+  },
+  "link_loss+node_death|decoupled": {
+   "n": 20,
+   "epoch_pass": 0.3,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.691,
+   "pf_pdr": 0.532
+  },
+  "localisation_drift+node_death|co_control": {
+   "n": 20,
+   "epoch_pass": 1,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.901,
+   "pf_pdr": 0.679
+  },
+  "localisation_drift+node_death|decoupled": {
+   "n": 20,
+   "epoch_pass": 0.7,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.904,
+   "pf_pdr": 0.715
+  },
+  "node_death|co_control": {
+   "n": 20,
+   "epoch_pass": 1,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.973,
+   "pf_pdr": 0.73
+  },
+  "node_death|decoupled": {
+   "n": 20,
+   "epoch_pass": 0.6,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.911,
+   "pf_pdr": 0.742
+  },
+  "node_death+energy_hotspot|co_control": {
+   "n": 20,
+   "epoch_pass": 0.8,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.895,
+   "pf_pdr": 0.583
+  },
+  "node_death+energy_hotspot|decoupled": {
+   "n": 20,
+   "epoch_pass": 0.3,
+   "pf_pass_proxy": 0,
+   "pf_coverage": 0.843,
+   "pf_pdr": 0.638
+  }
+ }
+}

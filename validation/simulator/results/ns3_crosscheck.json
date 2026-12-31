@@ -1,0 +1,606 @@
+{
+ "runs": [
+  {
+   "size": 25,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 5,
+   "pdr": 1.0,
+   "delay_mean_ms": 8.283352280352489,
+   "report_pdr": 1.0,
+   "report_delay_mean_ms": 9.028913623432219,
+   "collisions": 5,
+   "retransmissions": 131,
+   "wall_s": 2.329
+  },
+  {
+   "size": 25,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 6,
+   "pdr": 1.0,
+   "delay_mean_ms": 8.719580801782971,
+   "report_pdr": 1.0,
+   "report_delay_mean_ms": 8.755740415926816,
+   "collisions": 12,
+   "retransmissions": 108,
+   "wall_s": 2.853
+  },
+  {
+   "size": 25,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 7,
+   "pdr": 1.0,
+   "delay_mean_ms": 8.368623316022425,
+   "report_pdr": 1.0,
+   "report_delay_mean_ms": 8.860241792013602,
+   "collisions": 8,
+   "retransmissions": 155,
+   "wall_s": 2.83
+  },
+  {
+   "size": 25,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 5,
+   "pdr": 0.9891774891774892,
+   "delay_mean_ms": 8.299053072658126,
+   "report_pdr": 0.9610526315789474,
+   "report_delay_mean_ms": 9.518928384805545,
+   "collisions": 466,
+   "retransmissions": 826,
+   "wall_s": 2.315
+  },
+  {
+   "size": 25,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 6,
+   "pdr": 0.9927431059506531,
+   "delay_mean_ms": 8.90416986451768,
+   "report_pdr": 0.9929824561403509,
+   "report_delay_mean_ms": 9.033930603151916,
+   "collisions": 343,
+   "retransmissions": 443,
+   "wall_s": 2.324
+  },
+  {
+   "size": 25,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 7,
+   "pdr": 0.9880197322057788,
+   "delay_mean_ms": 8.5913896476397,
+   "report_pdr": 0.9564912280701754,
+   "report_delay_mean_ms": 9.156570869587291,
+   "collisions": 437,
+   "retransmissions": 818,
+   "wall_s": 2.869
+  },
+  {
+   "size": 25,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 5,
+   "pdr": 1.0,
+   "delay_mean_ms": 8.912181486133363,
+   "report_pdr": 0.5498245614035088,
+   "report_delay_mean_ms": 73.71143727403124,
+   "collisions": 1246,
+   "retransmissions": 7998,
+   "wall_s": 2.694
+  },
+  {
+   "size": 25,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 6,
+   "pdr": 0.9963715529753265,
+   "delay_mean_ms": 9.836168467587154,
+   "report_pdr": 0.5592982456140351,
+   "report_delay_mean_ms": 78.99326474288792,
+   "collisions": 1260,
+   "retransmissions": 8483,
+   "wall_s": 3.554
+  },
+  {
+   "size": 25,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 7,
+   "pdr": 0.9943622269203665,
+   "delay_mean_ms": 9.064238811263044,
+   "report_pdr": 0.5614035087719298,
+   "report_delay_mean_ms": 73.17240191466615,
+   "collisions": 1243,
+   "retransmissions": 8055,
+   "wall_s": 2.234
+  },
+  {
+   "size": 25,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 5,
+   "pdr": 0.9906204906204906,
+   "delay_mean_ms": 8.650518150815866,
+   "report_pdr": 0.18350877192982457,
+   "report_delay_mean_ms": 70.29231316765974,
+   "collisions": 6871,
+   "retransmissions": 13702,
+   "wall_s": 2.118
+  },
+  {
+   "size": 25,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 6,
+   "pdr": 0.9833091436865021,
+   "delay_mean_ms": 9.357164799053622,
+   "report_pdr": 0.19894736842105262,
+   "report_delay_mean_ms": 69.60379803093619,
+   "collisions": 7037,
+   "retransmissions": 13862,
+   "wall_s": 2.058
+  },
+  {
+   "size": 25,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 7,
+   "pdr": 0.9837914023960536,
+   "delay_mean_ms": 8.664070092123806,
+   "report_pdr": 0.19052631578947368,
+   "report_delay_mean_ms": 69.88440729015723,
+   "collisions": 6875,
+   "retransmissions": 13473,
+   "wall_s": 2.188
+  },
+  {
+   "size": 50,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 5,
+   "pdr": 0.9992849481587415,
+   "delay_mean_ms": 11.198702062714888,
+   "report_pdr": 0.9992982456140351,
+   "report_delay_mean_ms": 11.940648455714111,
+   "collisions": 50,
+   "retransmissions": 685,
+   "wall_s": 5.647
+  },
+  {
+   "size": 50,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 6,
+   "pdr": 0.9992937853107344,
+   "delay_mean_ms": 11.226627320648573,
+   "report_pdr": 0.9996491228070176,
+   "report_delay_mean_ms": 11.841258362102648,
+   "collisions": 41,
+   "retransmissions": 534,
+   "wall_s": 5.72
+  },
+  {
+   "size": 50,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 7,
+   "pdr": 0.9993016759776536,
+   "delay_mean_ms": 11.162664862582515,
+   "report_pdr": 1.0,
+   "report_delay_mean_ms": 11.641242817168912,
+   "collisions": 29,
+   "retransmissions": 448,
+   "wall_s": 5.704
+  },
+  {
+   "size": 50,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 5,
+   "pdr": 0.9678111587982833,
+   "delay_mean_ms": 11.575151081942117,
+   "report_pdr": 0.970701754385965,
+   "report_delay_mean_ms": 12.469852579548995,
+   "collisions": 1720,
+   "retransmissions": 2578,
+   "wall_s": 5.424
+  },
+  {
+   "size": 50,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 6,
+   "pdr": 0.9699752737548569,
+   "delay_mean_ms": 11.628433842717923,
+   "report_pdr": 0.9617543859649123,
+   "report_delay_mean_ms": 12.21058501820501,
+   "collisions": 1529,
+   "retransmissions": 2335,
+   "wall_s": 5.257
+  },
+  {
+   "size": 50,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 7,
+   "pdr": 0.9710195530726257,
+   "delay_mean_ms": 11.600162490124786,
+   "report_pdr": 0.9910526315789474,
+   "report_delay_mean_ms": 11.86369392645988,
+   "collisions": 1067,
+   "retransmissions": 1455,
+   "wall_s": 4.643
+  },
+  {
+   "size": 50,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 5,
+   "pdr": 0.9899892742223811,
+   "delay_mean_ms": 12.238440087972847,
+   "report_pdr": 0.4124561403508772,
+   "report_delay_mean_ms": 104.51295761441823,
+   "collisions": 3026,
+   "retransmissions": 18251,
+   "wall_s": 5.654
+  },
+  {
+   "size": 50,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 6,
+   "pdr": 0.993997175141243,
+   "delay_mean_ms": 12.419468420393228,
+   "report_pdr": 0.4180701754385965,
+   "report_delay_mean_ms": 103.3298386150706,
+   "collisions": 2947,
+   "retransmissions": 17812,
+   "wall_s": 4.855
+  },
+  {
+   "size": 50,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 7,
+   "pdr": 0.9884776536312849,
+   "delay_mean_ms": 12.387830910872314,
+   "report_pdr": 0.3970175438596491,
+   "report_delay_mean_ms": 106.87437027016969,
+   "collisions": 3049,
+   "retransmissions": 18702,
+   "wall_s": 4.954
+  },
+  {
+   "size": 50,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 5,
+   "pdr": 0.9731855559528065,
+   "delay_mean_ms": 11.469585285247952,
+   "report_pdr": 0.09631578947368422,
+   "report_delay_mean_ms": 93.74749038443022,
+   "collisions": 14643,
+   "retransmissions": 28088,
+   "wall_s": 4.224
+  },
+  {
+   "size": 50,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 6,
+   "pdr": 0.9759887005649718,
+   "delay_mean_ms": 11.472545816437485,
+   "report_pdr": 0.09526315789473684,
+   "report_delay_mean_ms": 96.52923612717476,
+   "collisions": 14668,
+   "retransmissions": 27906,
+   "wall_s": 4.222
+  },
+  {
+   "size": 50,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 7,
+   "pdr": 0.9737945492662474,
+   "delay_mean_ms": 11.589582027695002,
+   "report_pdr": 0.10245614035087719,
+   "report_delay_mean_ms": 95.04623072402218,
+   "collisions": 14562,
+   "retransmissions": 27564,
+   "wall_s": 4.18
+  },
+  {
+   "size": 100,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 5,
+   "pdr": 0.999645704162976,
+   "delay_mean_ms": 15.92930069707685,
+   "report_pdr": 0.9990350877192983,
+   "report_delay_mean_ms": 17.019770229153323,
+   "collisions": 133,
+   "retransmissions": 2567,
+   "wall_s": 13.457
+  },
+  {
+   "size": 100,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 6,
+   "pdr": 0.997867803837953,
+   "delay_mean_ms": 15.938885271977801,
+   "report_pdr": 0.9985964912280701,
+   "report_delay_mean_ms": 17.155596874932183,
+   "collisions": 234,
+   "retransmissions": 2990,
+   "wall_s": 14.753
+  },
+  {
+   "size": 100,
+   "timing": "jitter",
+   "ccr_db": null,
+   "seed": 7,
+   "pdr": 0.9989547038327526,
+   "delay_mean_ms": 15.863638783803026,
+   "report_pdr": 0.9991228070175439,
+   "report_delay_mean_ms": 16.841613456070036,
+   "collisions": 160,
+   "retransmissions": 2335,
+   "wall_s": 13.879
+  },
+  {
+   "size": 100,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 5,
+   "pdr": 0.9173612342613938,
+   "delay_mean_ms": 17.029921227261056,
+   "report_pdr": 0.9341228070175439,
+   "report_delay_mean_ms": 18.292710044115246,
+   "collisions": 7358,
+   "retransmissions": 11323,
+   "wall_s": 15.134
+  },
+  {
+   "size": 100,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 6,
+   "pdr": 0.9178958592500445,
+   "delay_mean_ms": 17.123490979158166,
+   "report_pdr": 0.9049122807017543,
+   "report_delay_mean_ms": 18.524473937104474,
+   "collisions": 8045,
+   "retransmissions": 13050,
+   "wall_s": 12.263
+  },
+  {
+   "size": 100,
+   "timing": "jitter",
+   "ccr_db": 3.0,
+   "seed": 7,
+   "pdr": 0.9169574319609212,
+   "delay_mean_ms": 16.94558528711046,
+   "report_pdr": 0.9302631578947368,
+   "report_delay_mean_ms": 17.68981503972744,
+   "collisions": 6803,
+   "retransmissions": 10771,
+   "wall_s": 12.221
+  },
+  {
+   "size": 100,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 5,
+   "pdr": 0.9817537643932683,
+   "delay_mean_ms": 17.661810506629642,
+   "report_pdr": 0.31833333333333336,
+   "report_delay_mean_ms": 148.9833389722134,
+   "collisions": 6660,
+   "retransmissions": 41491,
+   "wall_s": 11.888
+  },
+  {
+   "size": 100,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 6,
+   "pdr": 0.9854299928926794,
+   "delay_mean_ms": 18.12418152439762,
+   "report_pdr": 0.30271929824561405,
+   "report_delay_mean_ms": 149.35717063384533,
+   "collisions": 6792,
+   "retransmissions": 41427,
+   "wall_s": 11.784
+  },
+  {
+   "size": 100,
+   "timing": "sync",
+   "ccr_db": null,
+   "seed": 7,
+   "pdr": 0.9799651567944251,
+   "delay_mean_ms": 17.62427611671822,
+   "report_pdr": 0.3014912280701754,
+   "report_delay_mean_ms": 152.08792655718136,
+   "collisions": 6822,
+   "retransmissions": 41692,
+   "wall_s": 10.064
+  },
+  {
+   "size": 100,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 5,
+   "pdr": 0.9562289562289562,
+   "delay_mean_ms": 15.909321390785136,
+   "report_pdr": 0.0581578947368421,
+   "report_delay_mean_ms": 119.72090583632915,
+   "collisions": 31153,
+   "retransmissions": 59016,
+   "wall_s": 7.486
+  },
+  {
+   "size": 100,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 6,
+   "pdr": 0.9530833481428825,
+   "delay_mean_ms": 15.791269692569937,
+   "report_pdr": 0.05692982456140351,
+   "report_delay_mean_ms": 118.36729290120188,
+   "collisions": 31207,
+   "retransmissions": 59424,
+   "wall_s": 5.143
+  },
+  {
+   "size": 100,
+   "timing": "sync",
+   "ccr_db": 3.0,
+   "seed": 7,
+   "pdr": 0.9486062717770035,
+   "delay_mean_ms": 15.880704674263047,
+   "report_pdr": 0.05921052631578947,
+   "report_delay_mean_ms": 112.98740206446303,
+   "collisions": 31052,
+   "retransmissions": 58624,
+   "wall_s": 5.407
+  }
+ ],
+ "table": [
+  {
+   "size": 25,
+   "timing": "jitter",
+   "ns3": {
+    "pdr": 0.9997699999999999,
+    "delay_mean_ms": 9.162983333333333,
+    "report_pdr": 1.0,
+    "report_delay_mean_ms": 11.0346
+   },
+   "sim_ccr_off": {
+    "pdr": 1.0,
+    "delay_mean_ms": 8.457185466052628,
+    "report_pdr": 1.0,
+    "report_delay_mean_ms": 8.881631943790879
+   },
+   "sim_ccr_3dB": {
+    "pdr": 0.9899801091113071,
+    "delay_mean_ms": 8.598204194938502,
+    "report_pdr": 0.9701754385964912,
+    "report_delay_mean_ms": 9.236476619181584
+   }
+  },
+  {
+   "size": 25,
+   "timing": "sync",
+   "ns3": {
+    "pdr": 0.997201,
+    "delay_mean_ms": 9.572016666666666,
+    "report_pdr": 0.49216366666666667,
+    "report_delay_mean_ms": 54.89333333333334
+   },
+   "sim_ccr_off": {
+    "pdr": 0.996911259965231,
+    "delay_mean_ms": 9.270862921661186,
+    "report_pdr": 0.5568421052631579,
+    "report_delay_mean_ms": 75.2923679771951
+   },
+   "sim_ccr_3dB": {
+    "pdr": 0.9859070122343487,
+    "delay_mean_ms": 8.890584347331098,
+    "report_pdr": 0.19099415204678363,
+    "report_delay_mean_ms": 69.92683949625105
+   }
+  },
+  {
+   "size": 50,
+   "timing": "jitter",
+   "ns3": {
+    "pdr": 0.9997593333333334,
+    "delay_mean_ms": 12.149033333333334,
+    "report_pdr": 1.0000016666666667,
+    "report_delay_mean_ms": 14.5341
+   },
+   "sim_ccr_off": {
+    "pdr": 0.9992934698157098,
+    "delay_mean_ms": 11.195998081981992,
+    "report_pdr": 0.9996491228070176,
+    "report_delay_mean_ms": 11.807716544995223
+   },
+   "sim_ccr_3dB": {
+    "pdr": 0.9696019952085887,
+    "delay_mean_ms": 11.601249138261608,
+    "report_pdr": 0.9745029239766082,
+    "report_delay_mean_ms": 12.181377174737962
+   }
+  },
+  {
+   "size": 50,
+   "timing": "sync",
+   "ns3": {
+    "pdr": 0.9913656666666667,
+    "delay_mean_ms": 13.179633333333333,
+    "report_pdr": 0.3623976666666667,
+    "report_delay_mean_ms": 88.42399999999999
+   },
+   "sim_ccr_off": {
+    "pdr": 0.9908213676649696,
+    "delay_mean_ms": 12.348579806412795,
+    "report_pdr": 0.4091812865497076,
+    "report_delay_mean_ms": 104.90572216655283
+   },
+   "sim_ccr_3dB": {
+    "pdr": 0.974322935261342,
+    "delay_mean_ms": 11.510571043126811,
+    "report_pdr": 0.09801169590643276,
+    "report_delay_mean_ms": 95.10765241187572
+   }
+  },
+  {
+   "size": 100,
+   "timing": "jitter",
+   "ns3": {
+    "pdr": 0.9990066666666667,
+    "delay_mean_ms": 17.406566666666667,
+    "report_pdr": 0.9984213333333333,
+    "report_delay_mean_ms": 20.829666666666668
+   },
+   "sim_ccr_off": {
+    "pdr": 0.998822737277894,
+    "delay_mean_ms": 15.910608250952558,
+    "report_pdr": 0.9989181286549708,
+    "report_delay_mean_ms": 17.005660186718515
+   },
+   "sim_ccr_3dB": {
+    "pdr": 0.9174048418241197,
+    "delay_mean_ms": 17.032999164509892,
+    "report_pdr": 0.9230994152046783,
+    "report_delay_mean_ms": 18.168999673649054
+   }
+  },
+  {
+   "size": 100,
+   "timing": "sync",
+   "ns3": {
+    "pdr": 0.9817673333333333,
+    "delay_mean_ms": 19.0818,
+    "report_pdr": 0.242895,
+    "report_delay_mean_ms": 143.42566666666667
+   },
+   "sim_ccr_off": {
+    "pdr": 0.9823829713601242,
+    "delay_mean_ms": 17.80342271591516,
+    "report_pdr": 0.30751461988304096,
+    "report_delay_mean_ms": 150.14281205441338
+   },
+   "sim_ccr_3dB": {
+    "pdr": 0.9526395253829474,
+    "delay_mean_ms": 15.860431919206041,
+    "report_pdr": 0.058099415204678366,
+    "report_delay_mean_ms": 117.02520026733134
+   }
+  }
+ ]
+}

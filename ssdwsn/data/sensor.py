@@ -21,8 +21,9 @@ import asyncio, logging
 import time
 import random
 import wave
-from os import urandom
+from typing import Optional
 from ssdwsn.util.constants import Constants as ct
+from ssdwsn.util.mode import Config, get_config
 from ssdwsn.util.utils import CustomFormatter
 from ssdwsn.openflow.packet import DataPacket
 from enum import Enum
@@ -92,60 +93,85 @@ class SensorType(Enum):
         return switcher.get(str, -1)
     
 class Sensor:
-    """Abstract Sensor Object"""
-    def __init__(self, sensorType:SensorType, node):
+    """Abstract Sensor Object.
+
+    Randomness comes from a seeded per-sensor stream
+    (``Config.rng``, env ``SSDWSN_SEED``/``SSDWSN_MODE``): the same seed
+    reproduces the same sensing sequence, streams are independent per
+    node/sensor type, and nothing is reseeded from the wall clock (the
+    original ``random.seed(time.time())`` made runs irreproducible and
+    reseeded the process-global RNG). ``node`` is optional so sensors
+    can be constructed in tests without a running loop or wpan.
+    """
+    def __init__(self, sensorType:SensorType, node=None,
+                 config: Optional[Config] = None, rng: Optional[random.Random] = None,
+                 stream: Optional[str] = None):
         """Initiate a sensor object
 
         Args:
-            loop (AbstractEventLoop): asyncio event loop of the parent process
             sensorType (SensorType): sensor enum type
+            node: owning Node (optional; may carry ``config``/``id``)
+            config (Config, optional): mode/seed config, else node's,
+                else environment.
+            rng (random.Random, optional): explicit RNG stream override.
+            stream (str, optional): RNG stream name override.
         """
-        self.type = sensorType.getValue()  
-        self.loop = asyncio.get_running_loop()
-        # asyncio Queue consists of tuple of sensing data, seq No and time
-        # self.sensingQueue = asyncio.Queue(ct.BUFFER_SIZE, loop=self.loop)
+        self.sensorType = sensorType
+        self.type = sensorType.getValue()
+        try:
+            self.loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self.loop = None
         self.node = node
-        # random.seed(ct.RANDOM_SEED)
-        random.seed(time.time())
+        self.config = get_config(
+            config if config is not None else getattr(node, "config", None))
+        node_id = getattr(node, "id", "standalone")
+        self.rng = rng if rng is not None else self.config.rng(
+            stream or "sensor:%s:%s" % (sensorType.name, node_id))
 
-    def random_delta(size, start_value, min_delta, max_delta, precision=1):
+    @staticmethod
+    def random_delta(size, start_value, min_delta, max_delta, precision=1,
+                     rng: Optional[random.Random] = None,
+                     config: Optional[Config] = None):
         """
-        * Generate rando data
-        * Ex: list(random_delta(200, 10, -1, 1))
+        * Generate random data from a seeded stream (never wall clock)
+        * Ex: list(Sensor.random_delta(200, 10, -1, 1))
         """
+        rng = rng if rng is not None else get_config(config).rng(
+            "sensor:random_delta")
         value_range = max_delta - min_delta
         half_range = value_range / 2
         for _ in range(size):
-            delta = random.random() * value_range - half_range
+            delta = rng.random() * value_range - half_range
             yield round(start_value, precision)
             start_value += delta
-    
+
     def getType(self):
-        self.sensorType.getValue()
+        return self.type
         
 class Humidity(Sensor):
     """Humidity Sensor"""
-    def __init__(self):
+    def __init__(self, node=None, config=None):
         """Initiate a humidity sensor
 
         Args:
             loop (AbstractEventLoop): asyncio event loop of the parent process
         """
-        super().__init__(sensorType=SensorType.humidity)
+        super().__init__(sensorType=SensorType.humidity, node=node, config=config)
         
 class Pressure(Sensor):
     """Pressure Sensor"""
-    def __init__(self):
+    def __init__(self, node=None, config=None):
         """Initiate a pressure sensor
 
         Args:
             loop (AbstractEventLoop): asyncio event loop of the parent process
         """
-        super().__init__(sensorType=SensorType.pressure)
+        super().__init__(sensorType=SensorType.pressure, node=node, config=config)
 
 class Temperature(Sensor):
     """Temperature Sensor"""
-    def __init__(self, node):
+    def __init__(self, node=None, config=None):
         """
         Initiate a temperature sensor
         - val: Temperature values are generated using a normal distribution
@@ -157,18 +183,18 @@ class Temperature(Sensor):
         Args:
             node: Node object that owns this sensor
         """
-        super().__init__(sensorType=SensorType.temperature, node=node)
-        self.meanTemp = random.uniform(-30, 50)  # Random mean temperature
+        super().__init__(sensorType=SensorType.temperature, node=node, config=config)
+        self.meanTemp = self.rng.uniform(-30, 50)  # seeded mean temperature
 
     def run(self):
         async def async_thread():
             sqNo = 0
             while True:
                 # Generate temperature value using normal distribution
-                val = str(round(random.normalvariate(self.meanTemp, 10), 1)) + " C"
+                val = str(round(self.rng.normalvariate(self.meanTemp, 10), 1)) + " C"
                 
                 # Generate transmission interval using exponential distribution
-                timeout = random.expovariate(1 / 10)  # mean timeout is 5 seconds
+                timeout = self.rng.expovariate(1 / 10)  # mean timeout is 10 seconds
                 
                 # Create data payload with sequence number
                 data = bytearray((val + ' sq' + str(sqNo)).encode()) # adding seq to the payload to get a unique hashed value for calculating the delay of received data packet.
@@ -208,7 +234,7 @@ class Temperature(Sensor):
         
 class SwitchOnOff(Sensor):
     """Switch on/off Sensor"""
-    def __init__(self):
+    def __init__(self, node=None, config=None):
         """Initiate an on/off switch sensor
         - Generated sensing data is a uniform distribution 
         over two values OFF/ON
@@ -216,14 +242,14 @@ class SwitchOnOff(Sensor):
         Args:
             loop (AbstractEventLoop): asyncio event loop of the parent process
         """
-        super().__init__(sensorType=SensorType.switchonoff)
+        super().__init__(sensorType=SensorType.switchonoff, node=node, config=config)
         
     def run(self):
         async def async_thread():
             sqNo = 0      
             while True:
-                val=random.choice(["OFF","ON"])
-                timeout= float(random.uniform(0.1,15)) 
+                val=self.rng.choice(["OFF","ON"])
+                timeout= float(self.rng.uniform(0.1,15)) 
                 data = bytearray((val+' sq'+str(sqNo)).encode()) # adding seq to the payload to get a uniqe hashed value for calculating the delay of received data packet.
                 try:
                     self.node.sensingQueue.put_nowait((data, sqNo, time.time()))
@@ -235,7 +261,7 @@ class SwitchOnOff(Sensor):
 
 class Sound(Sensor):
     """Ambient Sound Sensor"""
-    def __init__(self):
+    def __init__(self, node=None, config=None):
         """Generate sound traffic 
         sound specification:
         48 KHz 16 bit stereo
@@ -248,7 +274,7 @@ class Sound(Sensor):
         Args:
             loop (AbstractEventLoop): asyncio event loop of the parent process
         """
-        super().__init__(sensorType=SensorType.sound)
+        super().__init__(sensorType=SensorType.sound, node=node, config=config)
         
     def run(self):
         async def async_thread():
@@ -267,8 +293,10 @@ class Sound(Sensor):
                 data = waveFile.readframes(int(spts))
                 waveData.append(data)
             sqNo = 0
+            i = 0
             while True:
                 val = waveData[i%asdWrapLimit]
+                i += 1
                 timeout=float(1.0/sps)
                 data = bytearray(val)
                 try:
@@ -281,7 +309,7 @@ class Sound(Sensor):
             
 class Camera(Sensor):
     """Camera Sensor"""
-    def __init__(self):
+    def __init__(self, node=None, config=None):
         """Generate surveillance video traffic
         - Video is generated when sensing a motion. 
         - The motion is a binomial random variable of two possible values [0,1].
@@ -294,20 +322,20 @@ class Camera(Sensor):
         Args:
             loop (AbstractEventLoop): asyncio event loop of the parent process
         """
-        super().__init__(sensorType=SensorType.camera)
+        super().__init__(sensorType=SensorType.camera, node=node, config=config)
         
     def run(self):
         async def async_thread():
             sqNo = 0
             while True:
-                motion=random.choice([0,1])
+                motion=self.rng.choice([0,1])
                 if (motion):
                     fps=15
-                    bitRate= int(random.uniform(50000, 200000))
-                    motionTime=float(random.uniform(1,5))
-                    stopTime=time.time()+motionTime
-                    while time.time() < stopTime:
-                        val= urandom(int(bitRate/8/fps))
+                    bitRate= int(self.rng.uniform(50000, 200000))
+                    motionTime=float(self.rng.uniform(1,5))
+                    stopTime=time.monotonic()+motionTime
+                    while time.monotonic() < stopTime:
+                        val= self.rng.randbytes(int(bitRate/8/fps))  # seeded, not os.urandom
                         timeout=float(1.0/fps)
                         data = bytearray(val)
                         try:
@@ -318,7 +346,7 @@ class Camera(Sensor):
                 else:
                     #no motion, no data, sleep random time
                     val="NO_MOTION"
-                    timeout=float(random.uniform(1,10))
+                    timeout=float(self.rng.uniform(1,10))
                     await asyncio.sleep(timeout)
                 sqNo += 1
         asyncio.run(async_thread())
@@ -330,8 +358,8 @@ class MythingsIoT(Sensor):
     pressure and GPS. The smart sensor is integrated with the MYTHINGS Library – a hardware independent, 
     small-footprint and power-optimized library of code, featuring the MIOTY (TS-UNB) low-power wide area 
     """
-    def __init__(self):
-        super().__init__(sensorType=SensorType.mythingsiot)
+    def __init__(self, node=None, config=None):
+        super().__init__(sensorType=SensorType.mythingsiot, node=node, config=config)
         
 if __name__== "__main__" :
         waveData = []

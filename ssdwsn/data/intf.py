@@ -17,7 +17,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-from distutils.log import error
 import re
 from multiprocessing.sharedctypes import Value
 from os import environ, system, getpid
@@ -232,7 +231,7 @@ class SixLowPan(_WirelessIntf):
         system('wpan-hwsim add >/dev/null 2>&1')
         # system(f'ip netns delete wpan{self.seq}')
         system(f'ip netns add wpan{self.seq}')
-        phy = self.get_intfs(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy#\([0-9]\)/\1/p'")
+        phy = self.get_intfs(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy#\\([0-9]\\)/\\1/p'")
         print(phy)
         system(f'ip netns exec iwpan phy phy{phy[0]} set netns name wpan{self.seq}')
         system(f'ip netns exec wpan{self.seq} iwpan dev wpan{self.seq} set pan_id {panid}')
@@ -247,7 +246,7 @@ class SixLowPan(_WirelessIntf):
         # p = runCmd("wpan-hwsim add >/dev/null 2>&1")
         # ps.append(p)
 
-        phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy\([^ ]\)/\1/p'", shell=True, text=True)
+        phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy\\([^ ]\\)/\\1/p'", shell=True, text=True)
         phy = re.findall(r'[0-9]+', phy)
         # print(phy[0])
         # p = runCmd(f"ip link set wpan{self.seq} down; iwpan dev wpan{self.seq} set pan_id {panid}; iwpan dev wpan{self.seq} set short_addr {self.shortIP}; iwpan phy{phy[0]} set netns {pid}; iwpan phy{phy[0]} set channel 0 {int(self.params['channel'])}; ip link add link wpan{self.seq} name {self.name} type lowpan; ip link set wpan{self.seq} up; ip link set {self.name} up; ip addr add {self.ip6} dev {self.name}")
@@ -319,7 +318,7 @@ class SixLowPan(_WirelessIntf):
         '''
         # system("modprobe mac802154_hwsim")        
         system("wpan-hwsim add >/dev/null 2>&1")        
-        phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy\([^ ]\)/\1/p'", shell=True, text=True)
+        phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy\\([^ ]\\)/\\1/p'", shell=True, text=True)
         phy = re.findall(r'[0-9]+', phy)
         # system(f"ip link set wpan{self.seq} down")        
         # system(f"ip netns add wpan{self.seq}")        
@@ -338,8 +337,8 @@ class SixLowPan(_WirelessIntf):
         '''
         system("modprobe mac802154_hwsim")
         system("wpan-hwsim add >/dev/null 2>&1")
-        # phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy#\([0-9]\)/\1/p'", shell=True, text=True)
-        phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy\([^ ]\)/\1/p'", shell=True, text=True)
+        # phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy#\\([0-9]\\)/\\1/p'", shell=True, text=True)
+        phy = check_output(f"iwpan dev | grep -B 1 wpan{self.seq} | sed -ne 's/phy\\([^ ]\\)/\\1/p'", shell=True, text=True)
         phy = re.findall(r'[0-9]+', phy)
         print(phy[0])
         wpan_list = self.get_intfs("iwpan dev 2>&1 | grep Interface | awk '{print $2}'")
@@ -365,9 +364,9 @@ class SixLowPan(_WirelessIntf):
         # system(f'ip link set monitor{self.seq} up')
         system(f"ip link set {self.name} up")
         system(f"ip addr add {self.ip6} dev {self.name}")
-        # ipp= check_output(f"ip addr show dev {self.name} | sed -e 's/^.*inet6 \([^ ]*\)\/.*$/\1/;t;d'", shell=True, text=True)
-        # ipp= check_output(f"ip addr show dev {self.name} | grep -B 1 inet6 | sed -ne 's/inet6\([^ ]*\)\/.*$/\1/p'", shell=True, text=True).strip()
-        # ipp= check_output(f"ip addr show dev {self.name} | grep -B 1 inet6 | sed -ne 's/inet6\([^ ]*\)/\1/p'", shell=True, text=True).strip().split(" ")
+        # ipp= check_output(f"ip addr show dev {self.name} | sed -e 's/^.*inet6 \\([^ ]*\\)\\/.*$/\\1/;t;d'", shell=True, text=True)
+        # ipp= check_output(f"ip addr show dev {self.name} | grep -B 1 inet6 | sed -ne 's/inet6\\([^ ]*\\)\\/.*$/\\1/p'", shell=True, text=True).strip()
+        # ipp= check_output(f"ip addr show dev {self.name} | grep -B 1 inet6 | sed -ne 's/inet6\\([^ ]*\\)/\\1/p'", shell=True, text=True).strip().split(" ")
         # self.ip6 = ipp[1]
         # system('ip -6 route add default gw {} {}'.format(self.ip.split('/')[0], self.name))
         ##

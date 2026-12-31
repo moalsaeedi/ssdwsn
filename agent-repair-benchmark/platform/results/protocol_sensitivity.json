@@ -1,0 +1,710 @@
+{
+ "seeds": [
+  5,
+  6,
+  7
+ ],
+ "n_motes": 25,
+ "sim_time_s": 300,
+ "reference_pf_off": {
+  "v1_pf_off": {
+   "pdr": 1.0,
+   "mean_delay_ms": 1.955596903516165,
+   "total_energy_mc": 143035.5000007851,
+   "ctrl_total_packets": 1987.6666666666667
+  },
+  "v2_pf_off": {
+   "pdr": 0.9839571674816195,
+   "mean_delay_ms": 19.886490548553997,
+   "total_energy_mc": 135137.15518519562,
+   "ctrl_total_packets": 1537.0
+  }
+ },
+ "variants": {
+  "staggered_report_phase": {
+   "protocol_overrides": {},
+   "mean_metrics": {
+    "pdr": 0.9378259948484032,
+    "mean_delay_ms": 37.47707517562029,
+    "total_energy_mc": 4643.574936143744,
+    "ctrl_total_packets": 1028.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 374.6666666666667,
+    "pf_collisions": 2948.0,
+    "pf_channel_access_failures": 268.3333333333333,
+    "pf_mac_retries": 3034.3333333333335,
+    "pf_dio_tx": 211.66666666666666,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.333333333333332,
+    "pf_mean_of_latency_s": 0.13110117408904326,
+    "pf_fragmented_packets": 52.666666666666664,
+    "pf_wire_bytes_tx": 492335.6666666667,
+    "pf_mean_radio_duty_cycle": 0.010891302929067094
+   }
+  },
+  "v2_aggregation_pf": {
+   "protocol_overrides": {},
+   "mean_metrics": {
+    "pdr": 0.949017201955887,
+    "mean_delay_ms": 45.423548112459834,
+    "total_energy_mc": 4380.137780880245,
+    "ctrl_total_packets": 1114.3333333333333,
+    "reports_generated": 1350.0,
+    "reports_delivered": 450.0,
+    "pf_collisions": 999.3333333333334,
+    "pf_channel_access_failures": 89.66666666666667,
+    "pf_mac_retries": 1001.3333333333334,
+    "pf_dio_tx": 181.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 27.0,
+    "pf_mean_of_latency_s": 0.1239451356142663,
+    "pf_fragmented_packets": 49.333333333333336,
+    "pf_wire_bytes_tx": 254417.0,
+    "pf_mean_radio_duty_cycle": 0.00887076261546685
+   }
+  },
+  "pf_default": {
+   "protocol_overrides": {},
+   "mean_metrics": {
+    "pdr": 0.9437440555340579,
+    "mean_delay_ms": 37.697856160701946,
+    "total_energy_mc": 4654.544894758922,
+    "ctrl_total_packets": 1029.3333333333333,
+    "reports_generated": 1350.0,
+    "reports_delivered": 369.0,
+    "pf_collisions": 2975.0,
+    "pf_channel_access_failures": 266.6666666666667,
+    "pf_mac_retries": 3042.3333333333335,
+    "pf_dio_tx": 217.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.666666666666668,
+    "pf_mean_of_latency_s": 0.12351239364034311,
+    "pf_fragmented_packets": 54.0,
+    "pf_wire_bytes_tx": 493275.0,
+    "pf_mean_radio_duty_cycle": 0.01097623826773376
+   }
+  },
+  "duty_off": {
+   "protocol_overrides": {
+    "duty_cycling": false
+   },
+   "mean_metrics": {
+    "pdr": 0.9902111904566473,
+    "mean_delay_ms": 7.164113657396407,
+    "total_energy_mc": 140979.05852728616,
+    "ctrl_total_packets": 900.6666666666666,
+    "reports_generated": 1350.0,
+    "reports_delivered": 215.33333333333334,
+    "pf_collisions": 3131.0,
+    "pf_channel_access_failures": 362.6666666666667,
+    "pf_mac_retries": 3014.6666666666665,
+    "pf_dio_tx": 199.66666666666666,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 24.0,
+    "pf_mean_of_latency_s": 0.031628351111082864,
+    "pf_fragmented_packets": 44.0,
+    "pf_wire_bytes_tx": 461831.3333333333,
+    "pf_mean_radio_duty_cycle": 1.0
+   }
+  },
+  "wake_4hz": {
+   "protocol_overrides": {
+    "wake_interval_s": 0.25
+   },
+   "mean_metrics": {
+    "pdr": 0.7732753852948879,
+    "mean_delay_ms": 47.73305129954866,
+    "total_energy_mc": 4612.422994558699,
+    "ctrl_total_packets": 1100.3333333333333,
+    "reports_generated": 1350.0,
+    "reports_delivered": 550.3333333333334,
+    "pf_collisions": 2347.6666666666665,
+    "pf_channel_access_failures": 271.3333333333333,
+    "pf_mac_retries": 2744.6666666666665,
+    "pf_dio_tx": 204.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.333333333333332,
+    "pf_mean_of_latency_s": 0.33227383811000016,
+    "pf_fragmented_packets": 54.666666666666664,
+    "pf_wire_bytes_tx": 475233.6666666667,
+    "pf_mean_radio_duty_cycle": 0.010835391049956088
+   }
+  },
+  "wake_16hz": {
+   "protocol_overrides": {
+    "wake_interval_s": 0.0625
+   },
+   "mean_metrics": {
+    "pdr": 0.9680646146269392,
+    "mean_delay_ms": 17.911187764455395,
+    "total_energy_mc": 5062.210409172189,
+    "ctrl_total_packets": 886.6666666666666,
+    "reports_generated": 1350.0,
+    "reports_delivered": 214.33333333333334,
+    "pf_collisions": 3413.6666666666665,
+    "pf_channel_access_failures": 335.3333333333333,
+    "pf_mac_retries": 3112.0,
+    "pf_dio_tx": 213.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 24.666666666666668,
+    "pf_mean_of_latency_s": 0.06226238092272679,
+    "pf_fragmented_packets": 46.666666666666664,
+    "pf_wire_bytes_tx": 478701.0,
+    "pf_mean_radio_duty_cycle": 0.013822258744889196
+   }
+  },
+  "no_phase_lock_strobe": {
+   "protocol_overrides": {
+    "phase_lock": false
+   },
+   "mean_metrics": {
+    "pdr": 0.9261287774142736,
+    "mean_delay_ms": 37.732540143744224,
+    "total_energy_mc": 5347.274656568344,
+    "ctrl_total_packets": 782.3333333333334,
+    "reports_generated": 1350.0,
+    "reports_delivered": 136.66666666666666,
+    "pf_collisions": 2281.0,
+    "pf_channel_access_failures": 668.3333333333334,
+    "pf_mac_retries": 1999.3333333333333,
+    "pf_dio_tx": 187.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.0,
+    "pf_mean_of_latency_s": 0.10807830671531295,
+    "pf_fragmented_packets": 49.0,
+    "pf_wire_bytes_tx": 339619.6666666667,
+    "pf_mean_radio_duty_cycle": 0.01646090340788563
+   }
+  },
+  "rpl_off_legacy_beacon": {
+   "protocol_overrides": {
+    "rpl": false
+   },
+   "mean_metrics": {
+    "pdr": 0.9534232353435504,
+    "mean_delay_ms": 38.55884105185809,
+    "total_energy_mc": 5231.970896171096,
+    "ctrl_total_packets": 1060.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 396.3333333333333,
+    "pf_collisions": 2886.3333333333335,
+    "pf_channel_access_failures": 1170.6666666666667,
+    "pf_mac_retries": 3000.3333333333335,
+    "pf_dio_tx": 0.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.333333333333332,
+    "pf_mean_of_latency_s": 0.12782425046121718,
+    "pf_fragmented_packets": 57.333333333333336,
+    "pf_wire_bytes_tx": 505665.3333333333,
+    "pf_mean_radio_duty_cycle": 0.015538851163022673
+   }
+  },
+  "dio_imin_1s": {
+   "protocol_overrides": {
+    "dio_interval_min_exp": 10
+   },
+   "mean_metrics": {
+    "pdr": 0.9386249035541328,
+    "mean_delay_ms": 37.26971725749357,
+    "total_energy_mc": 4678.690456990463,
+    "ctrl_total_packets": 1042.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 384.6666666666667,
+    "pf_collisions": 2953.6666666666665,
+    "pf_channel_access_failures": 289.6666666666667,
+    "pf_mac_retries": 3063.6666666666665,
+    "pf_dio_tx": 255.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 27.333333333333332,
+    "pf_mean_of_latency_s": 0.11781305151316084,
+    "pf_fragmented_packets": 50.666666666666664,
+    "pf_wire_bytes_tx": 495775.0,
+    "pf_mean_radio_duty_cycle": 0.011168375432533786
+   }
+  },
+  "dio_imin_16s": {
+   "protocol_overrides": {
+    "dio_interval_min_exp": 14
+   },
+   "mean_metrics": {
+    "pdr": 0.9548252764390662,
+    "mean_delay_ms": 37.834894460027996,
+    "total_energy_mc": 4484.320271793132,
+    "ctrl_total_packets": 1028.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 363.3333333333333,
+    "pf_collisions": 2927.3333333333335,
+    "pf_channel_access_failures": 253.0,
+    "pf_mac_retries": 3038.0,
+    "pf_dio_tx": 125.66666666666667,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.333333333333332,
+    "pf_mean_of_latency_s": 0.12213856449426859,
+    "pf_fragmented_packets": 47.666666666666664,
+    "pf_wire_bytes_tx": 485046.3333333333,
+    "pf_mean_radio_duty_cycle": 0.009653536102400436
+   }
+  },
+  "dio_rfc_default_8ms": {
+   "protocol_overrides": {
+    "dio_interval_min_exp": 3,
+    "dio_interval_doublings": 20
+   },
+   "mean_metrics": {
+    "pdr": 0.9431204418334681,
+    "mean_delay_ms": 38.00176443857658,
+    "total_energy_mc": 4872.943560871606,
+    "ctrl_total_packets": 1044.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 385.0,
+    "pf_collisions": 2927.0,
+    "pf_channel_access_failures": 441.6666666666667,
+    "pf_mac_retries": 3040.3333333333335,
+    "pf_dio_tx": 495.3333333333333,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.666666666666668,
+    "pf_mean_of_latency_s": 0.127916247235066,
+    "pf_fragmented_packets": 54.666666666666664,
+    "pf_wire_bytes_tx": 502424.3333333333,
+    "pf_mean_radio_duty_cycle": 0.012694279304533774
+   }
+  },
+  "openflow_off": {
+   "protocol_overrides": {
+    "openflow": false
+   },
+   "mean_metrics": {
+    "pdr": 0.9516225059900018,
+    "mean_delay_ms": 36.95559726833152,
+    "total_energy_mc": 4621.694148039445,
+    "ctrl_total_packets": 1052.0,
+    "reports_generated": 1350.0,
+    "reports_delivered": 391.6666666666667,
+    "pf_collisions": 2929.3333333333335,
+    "pf_channel_access_failures": 261.3333333333333,
+    "pf_mac_retries": 3016.6666666666665,
+    "pf_dio_tx": 210.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 0.0,
+    "pf_mean_of_latency_s": 0.0,
+    "pf_fragmented_packets": 0.0,
+    "pf_wire_bytes_tx": 473581.0,
+    "pf_mean_radio_duty_cycle": 0.010724382890667114
+   }
+  },
+  "controller_process_10ms": {
+   "protocol_overrides": {
+    "controller_process_s": 0.01
+   },
+   "mean_metrics": {
+    "pdr": 0.9333886922839398,
+    "mean_delay_ms": 37.44226685435224,
+    "total_energy_mc": 4645.657472870623,
+    "ctrl_total_packets": 1036.0,
+    "reports_generated": 1350.0,
+    "reports_delivered": 381.0,
+    "pf_collisions": 2952.6666666666665,
+    "pf_channel_access_failures": 268.3333333333333,
+    "pf_mac_retries": 3057.0,
+    "pf_dio_tx": 211.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 27.333333333333332,
+    "pf_mean_of_latency_s": 0.14602556456574892,
+    "pf_fragmented_packets": 54.333333333333336,
+    "pf_wire_bytes_tx": 495252.3333333333,
+    "pf_mean_radio_duty_cycle": 0.010906251605333768
+   }
+  },
+  "controller_link_1mbps": {
+   "protocol_overrides": {
+    "controller_link_bps": 1000000.0
+   },
+   "mean_metrics": {
+    "pdr": 0.9281806232728665,
+    "mean_delay_ms": 37.60130135542815,
+    "total_energy_mc": 4723.083022179703,
+    "ctrl_total_packets": 1022.0,
+    "reports_generated": 1350.0,
+    "reports_delivered": 372.0,
+    "pf_collisions": 3021.0,
+    "pf_channel_access_failures": 276.3333333333333,
+    "pf_mac_retries": 3109.6666666666665,
+    "pf_dio_tx": 246.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.333333333333332,
+    "pf_mean_of_latency_s": 0.12959893375625564,
+    "pf_fragmented_packets": 53.333333333333336,
+    "pf_wire_bytes_tx": 501791.6666666667,
+    "pf_mean_radio_duty_cycle": 0.011506195968000435
+   }
+  },
+  "no_header_compression": {
+   "protocol_overrides": {
+    "compression": "none"
+   },
+   "mean_metrics": {
+    "pdr": 0.9308711295599256,
+    "mean_delay_ms": 39.786931420189184,
+    "total_energy_mc": 4807.9845422714325,
+    "ctrl_total_packets": 896.6666666666666,
+    "reports_generated": 1350.0,
+    "reports_delivered": 245.66666666666666,
+    "pf_collisions": 3016.3333333333335,
+    "pf_channel_access_failures": 383.0,
+    "pf_mac_retries": 2986.0,
+    "pf_dio_tx": 205.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.0,
+    "pf_mean_of_latency_s": 0.13710599901541498,
+    "pf_fragmented_packets": 136.66666666666666,
+    "pf_wire_bytes_tx": 706407.3333333334,
+    "pf_mean_radio_duty_cycle": 0.012159084680533255
+   }
+  },
+  "extended_addressing": {
+   "protocol_overrides": {
+    "addressing": "extended"
+   },
+   "mean_metrics": {
+    "pdr": 0.9330413980448947,
+    "mean_delay_ms": 38.042432025863036,
+    "total_energy_mc": 4739.9115811598795,
+    "ctrl_total_packets": 996.6666666666666,
+    "reports_generated": 1350.0,
+    "reports_delivered": 345.6666666666667,
+    "pf_collisions": 2968.6666666666665,
+    "pf_channel_access_failures": 300.3333333333333,
+    "pf_mac_retries": 3016.6666666666665,
+    "pf_dio_tx": 209.66666666666666,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.333333333333332,
+    "pf_mean_of_latency_s": 0.1327144286167287,
+    "pf_fragmented_packets": 94.66666666666667,
+    "pf_wire_bytes_tx": 558073.0,
+    "pf_mean_radio_duty_cycle": 0.011612838263466896
+   }
+  },
+  "security_overhead_10B": {
+   "protocol_overrides": {
+    "security_overhead_bytes": 10
+   },
+   "mean_metrics": {
+    "pdr": 0.9315209343230029,
+    "mean_delay_ms": 38.44617586691213,
+    "total_energy_mc": 4732.386856350738,
+    "ctrl_total_packets": 1000.3333333333334,
+    "reports_generated": 1350.0,
+    "reports_delivered": 347.6666666666667,
+    "pf_collisions": 2958.3333333333335,
+    "pf_channel_access_failures": 294.6666666666667,
+    "pf_mac_retries": 3036.3333333333335,
+    "pf_dio_tx": 215.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.666666666666668,
+    "pf_mean_of_latency_s": 0.1290503746557247,
+    "pf_fragmented_packets": 96.33333333333333,
+    "pf_wire_bytes_tx": 550390.0,
+    "pf_mean_radio_duty_cycle": 0.011559854250666858
+   }
+  },
+  "mac_retries_0": {
+   "protocol_overrides": {
+    "mac_max_frame_retries": 0
+   },
+   "mean_metrics": {
+    "pdr": 0.9239497160367881,
+    "mean_delay_ms": 37.03085592343205,
+    "total_energy_mc": 4409.351709073409,
+    "ctrl_total_packets": 979.6666666666666,
+    "reports_generated": 1350.0,
+    "reports_delivered": 331.0,
+    "pf_collisions": 735.3333333333334,
+    "pf_channel_access_failures": 65.66666666666667,
+    "pf_mac_retries": 0.0,
+    "pf_dio_tx": 204.66666666666666,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 27.0,
+    "pf_mean_of_latency_s": 0.11891506307302624,
+    "pf_fragmented_packets": 58.0,
+    "pf_wire_bytes_tx": 242994.0,
+    "pf_mean_radio_duty_cycle": 0.009103497625600351
+   }
+  },
+  "mac_retries_6": {
+   "protocol_overrides": {
+    "mac_max_frame_retries": 6
+   },
+   "mean_metrics": {
+    "pdr": 0.9480075952830447,
+    "mean_delay_ms": 38.685536501636214,
+    "total_energy_mc": 4802.647078792875,
+    "ctrl_total_packets": 1011.3333333333334,
+    "reports_generated": 1350.0,
+    "reports_delivered": 349.0,
+    "pf_collisions": 5197.333333333333,
+    "pf_channel_access_failures": 371.6666666666667,
+    "pf_mac_retries": 5654.0,
+    "pf_dio_tx": 201.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.333333333333332,
+    "pf_mean_of_latency_s": 0.12343813976328734,
+    "pf_fragmented_packets": 50.666666666666664,
+    "pf_wire_bytes_tx": 703199.6666666666,
+    "pf_mean_radio_duty_cycle": 0.012102583415467086
+   }
+  },
+  "mac_min_be_0": {
+   "protocol_overrides": {
+    "mac_min_be": 0
+   },
+   "mean_metrics": {
+    "pdr": 0.9431286468654605,
+    "mean_delay_ms": 34.96269602805956,
+    "total_energy_mc": 4619.878959852271,
+    "ctrl_total_packets": 851.3333333333334,
+    "reports_generated": 1350.0,
+    "reports_delivered": 194.0,
+    "pf_collisions": 3904.6666666666665,
+    "pf_channel_access_failures": 125.33333333333333,
+    "pf_mac_retries": 3403.3333333333335,
+    "pf_dio_tx": 207.66666666666666,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.333333333333332,
+    "pf_mean_of_latency_s": 0.10254791681830167,
+    "pf_fragmented_packets": 44.333333333333336,
+    "pf_wire_bytes_tx": 506216.0,
+    "pf_mean_radio_duty_cycle": 0.010720814643200181
+   }
+  },
+  "mac_min_be_5": {
+   "protocol_overrides": {
+    "mac_min_be": 5
+   },
+   "mean_metrics": {
+    "pdr": 0.9448595771625566,
+    "mean_delay_ms": 45.52772696272811,
+    "total_energy_mc": 4601.0935536287725,
+    "ctrl_total_packets": 1280.0,
+    "reports_generated": 1350.0,
+    "reports_delivered": 620.3333333333334,
+    "pf_collisions": 2833.6666666666665,
+    "pf_channel_access_failures": 151.66666666666666,
+    "pf_mac_retries": 2878.6666666666665,
+    "pf_dio_tx": 183.66666666666666,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.0,
+    "pf_mean_of_latency_s": 0.19789524567106953,
+    "pf_fragmented_packets": 48.333333333333336,
+    "pf_wire_bytes_tx": 497887.0,
+    "pf_mean_radio_duty_cycle": 0.01055900687360054
+   }
+  },
+  "capture_sinr_10db": {
+   "protocol_overrides": {
+    "capture_sinr_db": 10.0
+   },
+   "mean_metrics": {
+    "pdr": 0.9113425968269603,
+    "mean_delay_ms": 37.737388485790994,
+    "total_energy_mc": 4656.033805930366,
+    "ctrl_total_packets": 789.6666666666666,
+    "reports_generated": 1350.0,
+    "reports_delivered": 149.0,
+    "pf_collisions": 3969.6666666666665,
+    "pf_channel_access_failures": 308.3333333333333,
+    "pf_mac_retries": 3467.3333333333335,
+    "pf_dio_tx": 220.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 27.0,
+    "pf_mean_of_latency_s": 0.11984908852110045,
+    "pf_fragmented_packets": 52.0,
+    "pf_wire_bytes_tx": 505118.6666666667,
+    "pf_mean_radio_duty_cycle": 0.010993777783466935
+   }
+  },
+  "capture_sinr_0db": {
+   "protocol_overrides": {
+    "capture_sinr_db": 0.0
+   },
+   "mean_metrics": {
+    "pdr": 0.9679751097352672,
+    "mean_delay_ms": 37.36776503440313,
+    "total_energy_mc": 4564.242707808812,
+    "ctrl_total_packets": 1379.3333333333333,
+    "reports_generated": 1350.0,
+    "reports_delivered": 703.3333333333334,
+    "pf_collisions": 1809.3333333333333,
+    "pf_channel_access_failures": 205.33333333333334,
+    "pf_mac_retries": 2289.0,
+    "pf_dio_tx": 185.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.666666666666668,
+    "pf_mean_of_latency_s": 0.1533699397706945,
+    "pf_fragmented_packets": 47.333333333333336,
+    "pf_wire_bytes_tx": 449492.3333333333,
+    "pf_mean_radio_duty_cycle": 0.010276748441600585
+   }
+  },
+  "path_loss_exp_3": {
+   "protocol_overrides": {
+    "path_loss_exponent": 3.0
+   },
+   "mean_metrics": {
+    "pdr": 0.33643644891593666,
+    "mean_delay_ms": 11.609213435510526,
+    "total_energy_mc": 4780.58934898333,
+    "ctrl_total_packets": 385.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 152.0,
+    "pf_collisions": 1783.3333333333333,
+    "pf_channel_access_failures": 34.333333333333336,
+    "pf_mac_retries": 4987.333333333333,
+    "pf_dio_tx": 178.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 8.666666666666666,
+    "pf_mean_of_latency_s": 0.06043231924435499,
+    "pf_fragmented_packets": 1054.3333333333333,
+    "pf_wire_bytes_tx": 868128.6666666666,
+    "pf_mean_radio_duty_cycle": 0.011985761911466495
+   }
+  },
+  "path_loss_exp_1p6": {
+   "protocol_overrides": {
+    "path_loss_exponent": 1.6
+   },
+   "mean_metrics": {
+    "pdr": 0.9626636648256938,
+    "mean_delay_ms": 38.33869389931647,
+    "total_energy_mc": 4330.351812616301,
+    "ctrl_total_packets": 1518.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 847.3333333333334,
+    "pf_collisions": 420.6666666666667,
+    "pf_channel_access_failures": 479.3333333333333,
+    "pf_mac_retries": 459.3333333333333,
+    "pf_dio_tx": 160.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.0,
+    "pf_mean_of_latency_s": 0.16628476214666787,
+    "pf_fragmented_packets": 45.0,
+    "pf_wire_bytes_tx": 272275.6666666667,
+    "pf_mean_radio_duty_cycle": 0.008475692885333957
+   }
+  },
+  "tx_power_-10dbm": {
+   "protocol_overrides": {
+    "tx_power_dbm": -10.0
+   },
+   "mean_metrics": {
+    "pdr": 0.9405860688000063,
+    "mean_delay_ms": 37.03602121603612,
+    "total_energy_mc": 4428.990465798725,
+    "ctrl_total_packets": 942.3333333333334,
+    "reports_generated": 1350.0,
+    "reports_delivered": 285.3333333333333,
+    "pf_collisions": 3732.3333333333335,
+    "pf_channel_access_failures": 12.0,
+    "pf_mac_retries": 3799.6666666666665,
+    "pf_dio_tx": 201.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.0,
+    "pf_mean_of_latency_s": 0.12265256415653387,
+    "pf_fragmented_packets": 51.0,
+    "pf_wire_bytes_tx": 562006.3333333334,
+    "pf_mean_radio_duty_cycle": 0.011209814698666961
+   }
+  },
+  "cca_threshold_-85dbm": {
+   "protocol_overrides": {
+    "cca_threshold_dbm": -85.0
+   },
+   "mean_metrics": {
+    "pdr": 0.9576861872320134,
+    "mean_delay_ms": 38.22450333358925,
+    "total_energy_mc": 4395.69241142304,
+    "ctrl_total_packets": 1521.6666666666667,
+    "reports_generated": 1350.0,
+    "reports_delivered": 855.3333333333334,
+    "pf_collisions": 529.0,
+    "pf_channel_access_failures": 464.0,
+    "pf_mac_retries": 554.3333333333334,
+    "pf_dio_tx": 186.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.0,
+    "pf_mean_of_latency_s": 0.19709913142346458,
+    "pf_fragmented_packets": 48.666666666666664,
+    "pf_wire_bytes_tx": 287189.6666666667,
+    "pf_mean_radio_duty_cycle": 0.008980330052267308
+   }
+  },
+  "extra_loss_10pct": {
+   "protocol_overrides": {
+    "extra_frame_loss_prob": 0.1
+   },
+   "mean_metrics": {
+    "pdr": 0.935482551408481,
+    "mean_delay_ms": 38.716288141971525,
+    "total_energy_mc": 4677.615232088913,
+    "ctrl_total_packets": 1007.0,
+    "reports_generated": 1350.0,
+    "reports_delivered": 353.6666666666667,
+    "pf_collisions": 2985.3333333333335,
+    "pf_channel_access_failures": 279.3333333333333,
+    "pf_mac_retries": 3300.3333333333335,
+    "pf_dio_tx": 221.33333333333334,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 26.0,
+    "pf_mean_of_latency_s": 0.13512809959710445,
+    "pf_fragmented_packets": 49.666666666666664,
+    "pf_wire_bytes_tx": 508529.0,
+    "pf_mean_radio_duty_cycle": 0.011152320443733757
+   }
+  },
+  "shadowing_sigma_4db": {
+   "protocol_overrides": {
+    "shadowing_sigma_db": 4.0
+   },
+   "mean_metrics": {
+    "pdr": 0.9458467075511153,
+    "mean_delay_ms": 38.60676901622437,
+    "total_energy_mc": 4562.702772925608,
+    "ctrl_total_packets": 1124.3333333333333,
+    "reports_generated": 1350.0,
+    "reports_delivered": 464.3333333333333,
+    "pf_collisions": 2576.0,
+    "pf_channel_access_failures": 282.3333333333333,
+    "pf_mac_retries": 2810.6666666666665,
+    "pf_dio_tx": 183.0,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 25.666666666666668,
+    "pf_mean_of_latency_s": 0.1266958679939081,
+    "pf_fragmented_packets": 49.0,
+    "pf_wire_bytes_tx": 471555.0,
+    "pf_mean_radio_duty_cycle": 0.01026533118293379
+   }
+  },
+  "shadowing_sigma_8db": {
+   "protocol_overrides": {
+    "shadowing_sigma_db": 8.0
+   },
+   "mean_metrics": {
+    "pdr": 0.8803297897538725,
+    "mean_delay_ms": 37.20027133055272,
+    "total_energy_mc": 4564.222633183934,
+    "ctrl_total_packets": 1174.0,
+    "reports_generated": 1350.0,
+    "reports_delivered": 476.6666666666667,
+    "pf_collisions": 2217.3333333333335,
+    "pf_channel_access_failures": 353.3333333333333,
+    "pf_mac_retries": 2776.0,
+    "pf_dio_tx": 191.66666666666666,
+    "pf_parent_repairs": 0.0,
+    "pf_of_packet_ins": 66.33333333333333,
+    "pf_mean_of_latency_s": 0.1245394048234984,
+    "pf_fragmented_packets": 143.66666666666666,
+    "pf_wire_bytes_tx": 486635.6666666667,
+    "pf_mean_radio_duty_cycle": 0.010277986491733723
+   }
+  }
+ }
+}

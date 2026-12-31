@@ -1,6 +1,3 @@
-# This CITATION.cff file was generated with cffinit.
-# Visit https://bit.ly/cffinit to generate yours today!
-
 cff-version: 1.2.0
 title: >-
   Scalable Software-Defined Wireless Sensor Networks
@@ -14,10 +11,10 @@ authors:
     family-names: Alsaeedi
     email: mosaeediom@gmail.com
     affiliation: >-
-      School of Computing, Faculty of Engineering,
-      Universiti Teknologi Malaysia
+      Digital Solutions Department, King Fahd University of
+      Petroleum and Minerals (KFUPM)
     orcid: 'https://orcid.org/0000-0003-4508-9187'
 repository-code: 'https://github.com/moalsaeedi/ssdwsn'
-license: AGPL-3.0-or-later
+license: GPL-3.0
 version: 1.0.0
 date-released: '2023-11-25'

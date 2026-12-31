@@ -1,0 +1,12 @@
+{
+  "name": "lifetime",
+  "sim_time": 20000,
+  "warmup": 60,
+  "seeds": [1, 2, 3],
+  "sample_interval": 100,
+  "stop_dead_fraction": 0.5,
+  "controllers": ["link-quality", "energy-aware"],
+  "topology": {"type": "grid", "nodes": 36, "spacing": 30},
+  "traffic": {"model": "periodic", "interval": 2.0},
+  "energy": {"initial_energy_j": 5.0, "count_mcu": false, "listen_duty_cycle": 0.05}
+}

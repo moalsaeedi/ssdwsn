@@ -192,7 +192,7 @@ class Packet(object):
 
     def setPayload(self, payload):
         if len(payload) <= ct.DFLT_PAYLOAD_LEN:
-            self.data[ct.DFLT_HDR_LEN: len(payload)] = payload
+            self.data[ct.DFLT_HDR_LEN:ct.DFLT_HDR_LEN + len(payload)] = payload
             self.setLen(len(payload) + ct.DFLT_HDR_LEN)
         else: warn("Payload exceeds packet size")
         return self
@@ -343,6 +343,8 @@ class ConfigProperty(Enum):
     REM_RULE = [5, -1]
     ADD_RULE = [6, -1]
     DRL_ACTION = [7, -1]
+    RP_TTI = [8, 2]  # report transmission time interval (ms)
+    BE_TTI = [9, 2]  # beacon transmission time interval (ms)
     
     def getValue(self):
         return self.value[0]
@@ -730,13 +732,13 @@ class ReportPacket(BeaconPacket):
         payload = self.getSrc().getArray()+self.data[ct.TS_INDEX:ct.TS_INDEX+ct.TS_LEN]
         aggrhsize = len(payload)
         if self.getDistance() != prvpacket.getDistance():
-            payload += int.to_bytes(ct.DIST_INDEX, 1, 'big', signed=False) + self.getPayloadValue(ct.DIST_INDEX)
+            payload += int.to_bytes(ct.DIST_INDEX, 1, 'big', signed=False) + bytes([self.getPayloadValue(ct.DIST_INDEX)])
         if self.getBattery() != prvpacket.getBattery():
             payload += int.to_bytes(ct.BATT_INDEX, 1, 'big', signed=False) + self.getPayloadFromTo(ct.BATT_INDEX, ct.BATT_INDEX+ct.BATT_LEN)
         if self.getPosition() != prvpacket.getPosition():
             payload += int.to_bytes(ct.POS_INDEX, 1, 'big', signed=False) + self.getPayloadFromTo(ct.POS_INDEX, ct.POS_INDEX+ct.POS_LEN)
         if self.getIntfType() != prvpacket.getIntfType():
-            payload += int.to_bytes(ct.INFO_INDEX, 1, 'big', signed=False) + self.getPayloadValue(ct.INFO_INDEX)
+            payload += int.to_bytes(ct.INFO_INDEX, 1, 'big', signed=False) + bytes([self.getPayloadValue(ct.INFO_INDEX)])
         if self.getPort() != prvpacket.getPort():
             payload += int.to_bytes(ct.PORT_INDEX, 1, 'big', signed=False) + self.getPayloadFromTo(ct.PORT_INDEX, ct.PORT_INDEX+ct.PORT_LEN)
         # check node's neighbors reporting
@@ -828,17 +830,21 @@ class RequestPacket(Packet):
         reqPackets = []
         n_packets = floor(len(reqPayload)/ct.REQUEST_PAYLOAD_SIZE)
         rem_bytes = len(reqPayload) % ct.REQUEST_PAYLOAD_SIZE
+        total = n_packets + (1 if rem_bytes != 0 else 0)
+        id = id % 256
         for p in range(n_packets):
-            reqPackets.append(RequestPacket(net=net, src=src, dst=dst, id=id, part=p+1, total=n_packets+1, reqPayload=reqPayload[p*ct.REQUEST_PAYLOAD_SIZE:(p+1)*ct.REQUEST_PAYLOAD_SIZE]))
+            reqPackets.append(RequestPacket(net=net, src=src, dst=dst, id=id, part=p+1, total=total, reqPayload=reqPayload[p*ct.REQUEST_PAYLOAD_SIZE:(p+1)*ct.REQUEST_PAYLOAD_SIZE]))
         if rem_bytes != 0:
-            reqPackets.append(RequestPacket(net=net, src=src, dst=dst, id=id, part=n_packets+1, total=n_packets+1, reqPayload=reqPayload[n_packets*ct.REQUEST_PAYLOAD_SIZE:len(reqPayload)]))
+            reqPackets.append(RequestPacket(net=net, src=src, dst=dst, id=id, part=n_packets+1, total=total, reqPayload=reqPayload[n_packets*ct.REQUEST_PAYLOAD_SIZE:len(reqPayload)]))
         return reqPackets
     
     @classmethod
     def mergeReqPackets(cls, rp1, rp2):
-        if rp1.getPart() == 0:
-            return DataPacket(rp1.getReqPayload().extend(rp2.getReqPayload()))
-        else: return DataPacket(rp2.getReqPayload().extend(rp1.getReqPayload()))    
+        # parts are numbered from 1; the lower part number carries the head of the packet
+        first, second = (rp1, rp2) if rp1.getPart() <= rp2.getPart() else (rp2, rp1)
+        merged = bytearray(first.getReqPayload())
+        merged.extend(second.getReqPayload())
+        return DataPacket(merged)
     
 class ResponsePacket(Packet):
     """Response Packet"""
