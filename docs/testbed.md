@@ -32,7 +32,7 @@ optionally, a `duration` (s) after which the action is undone.
 |---|---|---|
 | `fail` | crash: the node loses its RAM (flow table, neighbours, queues) and keeps its battery | node selection |
 | `recover` | cold reboot of crashed nodes | node selection |
-| `controller_outage` | packets to and from the controller are lost | — |
+| `controller_outage` | packets to and from the controller are lost | `domain`: one control domain or a list, with [several controllers](#several-controllers) (default: all) |
 | `jammer` | interference from a point, through the same SINR and CCA model as frames | `position: [x, y]`, `power_dbm` (default 0), optional `period` and `on_time` (s) for pulsed jamming |
 | `degrade_link` | extra attenuation on one link | `link: [i, j]`, `loss_db`, `symmetric` (default true) |
 | `attack` | compromised forwarders | `type`: `blackhole`, `selective_forwarding` (`drop_probability`, default 0.5) or `sinkhole` (advertises hop count 0 and drops); `control: true` also drops forwarded reports and requests |
@@ -59,6 +59,64 @@ of more control traffic (see
 Attackers keep sending their own reports normally, so the controller cannot see
 them unless a proposal detects them. That is what makes the attack events
 useful for evaluating detection and trust schemes.
+
+## Several controllers
+
+With `control_plane.domains` set to `"per_sink"` or to groups of sinks, each
+group of sinks has its own controller. The controllers exchange view updates
+over an east-west link, configure each other's nodes on request, and can
+take over each other's sinks
+([the model](SIMULATOR.md#several-controllers-control_plane)). An outage
+then hits one region instead of the whole network.
+
+`examples/scenarios/multi_controller.json` has 100 nodes, 4 sinks and
+time-varying links, so routes keep breaking and need the controller. The
+controller of domain 0 is down from 300 to 600 s. With a single controller,
+domain 0 is the whole control plane:
+
+```bash
+python -m ssdwsn.sim sweep -c examples/scenarios/multi_controller.json \
+    --param control_plane.domains --values single per_sink -j 4
+python -m ssdwsn.sim sweep -c examples/scenarios/multi_controller.json \
+    --param control_plane.failover --values false true -j 4
+```
+
+| control plane (5 seeds) | PDR | delay (ms) | control frames | east-west traffic |
+|---|---|---|---|---|
+| one controller | 0.674 ± 0.038 | 8.53 ± 0.84 | 14671 ± 1256 | — |
+| one per sink | 0.744 ± 0.025 | 7.47 ± 0.60 | 13391 ± 1290 | 410 ± 8 kB |
+| one per sink, failover after 5 s | 0.762 ± 0.021 | | | |
+
+Paired over the seeds, one controller per sink delivers +0.070 ± 0.020 more
+data than a single controller, with −1.06 ± 0.53 ms of delay and −1280 ± 882
+control frames: the three other regions keep their controller. Failover adds
++0.018 ± 0.006, since the orphaned region gets a controller back after 5 s.
+All four differences are significant.
+
+Distribution has a price when nothing fails. With traffic between random
+nodes and no outage, many flows cross domains, and a controller routes them
+with what its peers last told it:
+
+```bash
+python -m ssdwsn.sim sweep -c examples/scenarios/multi_controller.json \
+    --set traffic.destination=random --set 'events=[]' \
+    --param control_plane.sync_interval --values 10 0 60 -j 4
+```
+
+| control plane (5 seeds, no outage) | PDR | paired difference |
+|---|---|---|
+| one controller | 0.299 ± 0.023 | |
+| one per sink, east-west updates every 10 s | 0.278 ± 0.018 | −0.021 ± 0.010 vs one controller |
+| one per sink, updates every 60 s | 0.264 ± 0.020 | −0.014 ± 0.003 vs every 10 s |
+| one per sink, no updates | 0.229 ± 0.016 | −0.049 ± 0.005 vs every 10 s |
+
+All the differences are significant. With updates every 10 s, the
+controllers exchange 523 kB and relay 5670 configurations to each other,
+and the nodes send 500 ± 82 more flow requests than with one controller.
+Any-to-any traffic over changing links is hard for SDN-WISE whatever the
+control plane, hence the low delivery for all of them. Placement,
+synchronisation and failover policies can be compared the same way
+([control-plane proposals](proposals.md#control-plane-proposals)).
 
 ## Time-varying links and mobility
 

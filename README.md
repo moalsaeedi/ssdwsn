@@ -80,7 +80,7 @@ example. See [docs/proposals.md](docs/proposals.md).
 | PHY | path-loss models, static, time-correlated and per-frame shadowing, chunk-wise SINR with the O-QPSK bit error rate, co-channel rejection, half duplex |
 | MAC | unslotted 802.15.4 CSMA/CA with ACKs and retries, or ContikiMAC-style low-power listening with phase lock |
 | data plane | SDN-WISE beacons, reports, aggregation, requests, OPEN_PATH and CONFIG, a windowed flow table with timeouts |
-| control plane | a report-based network view, in-band actions, plug-in controllers, path repair, a Gymnasium-style RL environment, a language-model controller |
+| control plane | a report-based network view, in-band actions, plug-in controllers, path repair, one or several controllers (east-west view updates, delegation, failover), a Gymnasium-style RL environment, a language-model controller |
 | energy | MICAz radio and MCU state currents, battery, constant or solar harvesting, lifetime |
 | dynamics | Gauss-Markov fading links, random-waypoint mobility |
 | test bed | node crashes and reboots, regional failures, controller outages, pulsed jammers, link degradation, blackhole, selective-forwarding and sinkhole attackers |

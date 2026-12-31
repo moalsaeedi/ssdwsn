@@ -1,0 +1,57 @@
+{
+  "name": "multi_controller",
+  "description": "100 nodes, 4 sinks, time-varying links; one controller per sink, and the controller of domain 0 is down from 300 to 600 s",
+  "sim_time": 900,
+  "warmup": 120,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "controllers": [
+    "link-quality"
+  ],
+  "topology": {
+    "type": "grid",
+    "nodes": 100,
+    "spacing": 30,
+    "sinks": 4
+  },
+  "radio": {
+    "propagation": "log_normal_shadowing",
+    "path_loss_exponent": 3.0,
+    "shadowing_std_db": 4.0
+  },
+  "traffic": {
+    "model": "periodic",
+    "interval": 10.0,
+    "payload_bytes": 20,
+    "destination": "sink"
+  },
+  "protocol": {
+    "beacon_interval": 30.0,
+    "report_interval": 30.0,
+    "rule_idle_timeout": 30
+  },
+  "control_plane": {
+    "domains": "per_sink",
+    "sync_interval": 10,
+    "sync_delay": 0.01,
+    "failover": false,
+    "failover_delay": 5
+  },
+  "events": [
+    {
+      "at": 300,
+      "action": "controller_outage",
+      "domain": 0,
+      "duration": 300
+    }
+  ],
+  "dynamics": {
+    "shadowing_std_db": 6.0,
+    "coherence_time_s": 60
+  }
+}

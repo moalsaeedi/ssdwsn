@@ -186,6 +186,28 @@ ones with their reasons.
 9 for the example scenario, so 27 for its three seeds. A 49-node prompt is
 about 3 KB of text (roughly 1,000 tokens).
 
+## Several agents
+
+With several controllers (`control_plane.domains` set to `"per_sink"` or to
+groups of sinks, see the [reference](SIMULATOR.md#several-controllers-control_plane)),
+every domain gets its own `llm` agent:
+
+```bash
+python -m ssdwsn.sim run -c examples/scenarios/multi_controller.json --controllers llm
+python -m ssdwsn.sim llm-prompt -c examples/scenarios/multi_controller.json --at 300 --domain 2
+```
+
+* Each agent hears its own region directly and the rest through the
+  east-west updates of its peers. Its prompt says which controller it is and
+  which sinks it serves, and gives each node's domain.
+* An action on a node of another region is carried out by that region's
+  controller, through its own sinks.
+* The agents share state through their views; they do not exchange
+  messages. To make them negotiate, subclass `LLMController` and use
+  `on_sync(peer, nodes)`, or give the instances a shared object.
+* Each decision costs one model call per agent. The `llm_*` metrics are
+  summed over the agents.
+
 ## Change it
 
 Subclass `LLMController` and register the subclass under a new name, as for

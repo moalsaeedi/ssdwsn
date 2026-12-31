@@ -26,6 +26,7 @@ import sys
 from ssdwsn.sim.config import SimConfig, set_path
 from ssdwsn.sim.controller import CONTROLLERS
 from ssdwsn.sim.experiment import (fmt_ci, format_table, load_plugins, paired_comparison, row_decimals,
+                                   sweep_paired,
                                    run_experiment, run_sweep, variants, write_sweep_csv)
 from ssdwsn.sim.node import NODES
 
@@ -109,6 +110,7 @@ def main(argv=None):
                                              "(default: the first decision)")
     lp.add_argument("--seed", type=int, help="seed (default: the scenario's first)")
     lp.add_argument("--node", metavar="NODE_CLASS", help="node class (default: the scenario's first)")
+    lp.add_argument("--domain", type=int, default=0, help="with several controllers: whose prompt (default 0)")
     lp.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value")
     lp.add_argument("--plugin", action="append", default=[], help=PLUGIN_HELP)
     args = ap.parse_args(argv)
@@ -168,16 +170,29 @@ def main(argv=None):
             ap.error(problem)
         results = run_sweep(cfg, args.param, values, controllers, args.seeds, jobs=args.jobs,
                             plugins=args.plugin, progress=progress, nodes=nodes)
+        w = max(12, len(args.param), *(len(str(v)) for v in values))
         for m in args.metrics:
             print("\n%s vs %s" % (m, args.param))
-            print("%-12s " % args.param + " ".join("%-24s" % c for c in names))
+            print("%-*s " % (w, args.param) + " ".join("%-24s" % c for c in names))
             for v, _, summary in results:
                 cells = []
                 stats = [summary.get(c, {}).get(m) for c in names]
                 d = row_decimals((st["mean"], st["ci95"]) for st in stats if st is not None)
                 for st in stats:
                     cells.append("%-24s" % ("n/a" if st is None else fmt_ci(st["mean"], st["ci95"], decimals=d)))
-                print("%-12s " % v + " ".join(cells))
+                print("%-*s " % (w, v) + " ".join(cells))
+            if len(results) > 1:
+                cmp = {c: sweep_paired(results, c, m) for c in names}
+                rows = [(v, cmp[c][v]) for c in names for v, _, _ in results[1:] if cmp[c][v]["n"]]
+                if rows:
+                    d = row_decimals((x["mean_diff"], x["ci95"]) for _, x in rows)
+                    print("paired difference vs %s=%s (* = significant):" % (args.param, results[0][0]))
+                    for v, _, _ in results[1:]:
+                        print("  %-*s " % (w - 2, v) + "   ".join(
+                            "%s%s%s" % ("%s: " % c if len(names) > 1 else "",
+                                        fmt_ci(cmp[c][v]["mean_diff"], cmp[c][v]["ci95"], sign=True, decimals=d),
+                                        "*" if cmp[c][v]["significant"] else "")
+                            for c in names if cmp[c][v]["n"]))
         if args.out:
             write_sweep_csv(args.out, args.param, results)
             print("\nresults written to %s" % args.out)
@@ -249,6 +264,8 @@ def _llm_prompt(args, cfg, ap):
         ap.error("--at must be in (0, sim_time = %g]" % cfg.sim_time)
     seed = cfg.seeds[0] if args.seed is None else args.seed
     Network(cfg, ctrl, seed=seed, node_class=args.node).run(until=at)
+    if len(prompts) and "you are controller " in prompts[-1][1]:
+        prompts = [p for p in prompts if p[1].split("you are controller ")[1].split()[0] == str(args.domain)]
     if not prompts:
         ap.error("no decision yet at %g s: the first is at %g s (control_interval)" % (at, ctrl.control_interval))
     system, user = prompts[-1]

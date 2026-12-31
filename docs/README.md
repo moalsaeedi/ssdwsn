@@ -3,7 +3,7 @@
 | page | for |
 |---|---|
 | [Getting started](getting-started.md) | install, a first experiment, a first replay |
-| [Test bed](testbed.md) | crashes, regional failures, jammers, controller outages, attackers, mobility, harvesting; traces, probes and the event log |
+| [Test bed](testbed.md) | crashes, regional failures, jammers, controller outages, several controllers and failover, attackers, mobility, harvesting; traces, probes and the event log |
 | [Evaluating a proposal](proposals.md) | writing a controller or a node-side mechanism, comparing it with the baselines, stress-testing it, reporting it |
 | [Replay player](replay.md) | the HTML player, what it shows, and video export |
 | [LLM controller](llm.md) | a language model as the controller: model servers, what the model sees and can do, latency, caching, guardrails |

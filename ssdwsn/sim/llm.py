@@ -426,7 +426,7 @@ class LLMController(LinkQualityController):
                          "requests": reqs, "up_prr": round(up, 2),
                          "neighbours": len(self.view.successors(i)),
                          "aggregator": bool(self._configured(i, "aggregator")),
-                         "cost": self.node_cost.get(i, 1.0), "_trouble": trouble})
+                         "cost": self.node_cost.get(i, 1.0), "domain": nv.origin, "_trouble": trouble})
         rows.sort(key=lambda r: (-r["_trouble"], r["id"]))
         return rows
 
@@ -440,8 +440,18 @@ class LLMController(LinkQualityController):
         out = ["Time %.0f s. Your actions take effect about %s after this message."
                % (now, "a few seconds" if self.decision_delay == "measured" else "%g s" % self.decision_delay),
                "",
-               "Network as the controller sees it (from node reports):",
-               "  sinks %s; sensor nodes known %d" % (self.view.sinks(), len(rows)),
+               "Network as the controller sees it (from node reports):"]
+        n = len(self._net.controllers)
+        if n == 1:
+            out.append("  sinks %s; sensor nodes known %d" % (self.view.sinks(), len(rows)))
+        else:
+            mine = sum(1 for r in rows if r["domain"] == self.domain)
+            out += ["  you are controller %d of %d and serve sinks %s; the other controllers serve the "
+                    "other sinks" % (self.domain, n, self.connected_sinks()),
+                    "  sensor nodes known %d: %d report to you, the others are shared by your peers "
+                    "(column domain); actions on their nodes are carried out by them"
+                    % (len(rows), mine)]
+        out += [
                "  in the last %.0f s: %d reports, %d flow requests, nodes lost %s"
                % (win, sum(self._win_reports.get(r["id"], 0) for r in rows),
                   sum(self._win_requests.values()), sorted(self._win_lost) or "none"),
@@ -455,12 +465,13 @@ class LLMController(LinkQualityController):
                           "".join("; %s: %s" % (json.dumps(a, separators=(",", ":")), why)
                                   for a, why in d["rejected"][:3])))
         out += ["", "Nodes (most troubled first; %d of %d listed):" % (len(shown), len(rows)),
-                "id hops energy_% report_s reports age_s requests up_prr neighbours aggregator cost"]
+                "id hops energy_% report_s reports age_s requests up_prr neighbours aggregator cost"
+                + (" domain" if n > 1 else "")]
         for r in shown:
             out.append("%d %s %d %g %d %s %d %.2f %d %d %g" % (
                 r["id"], "-" if r["hops"] is None else r["hops"], r["energy_pct"], r["report_s"],
                 r["reports"], "-" if r["age_s"] is None else r["age_s"], r["requests"], r["up_prr"],
-                r["neighbours"], r["aggregator"], r["cost"]))
+                r["neighbours"], r["aggregator"], r["cost"]) + (" %d" % r["domain"] if n > 1 else ""))
         out += ["",
                 "reports/requests: received in the last %.0f s; age_s: since the last report; "
                 "up_prr: best predicted delivery ratio to a neighbour nearer the sink; "

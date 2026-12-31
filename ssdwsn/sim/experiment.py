@@ -158,6 +158,22 @@ def run_sweep(cfg, param, values, controllers=None, seeds=None, jobs=1, plugins=
     return out
 
 
+def sweep_paired(results, variant, metric):
+    """Paired differences (value - first value) of ``metric`` for one variant over
+    the seeds the sweep values share: ``{value: {"mean_diff", "ci95", "n", "significant"}}``."""
+    def by_seed(runs):
+        return {r["seed"]: r.get(metric) for r in runs if variant_of(r) == variant}
+    first = by_seed(results[0][1])
+    out = {}
+    for v, runs, _ in results[1:]:
+        cur = by_seed(runs)
+        diffs = [cur[s] - first[s] for s in cur if s in first
+                 and all(isinstance(x, (int, float)) and not math.isnan(x) for x in (cur[s], first[s]))]
+        m, sd, ci, n = mean_ci(diffs)
+        out[v] = {"mean_diff": m, "ci95": ci, "n": n, "significant": n >= 2 and not math.isnan(ci) and abs(m) > ci}
+    return out
+
+
 def write_sweep_csv(path, param, results, metrics=None):
     """Long-format CSV: param, value, controller, node, metric, mean, std, ci95, n."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)

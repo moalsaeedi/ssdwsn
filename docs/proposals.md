@@ -230,3 +230,28 @@ obs, reward, terminated, truncated, info = env.step({"report_interval": {3: 20.0
 
 See `examples/rl_random_agent.py` and the [RL section](SIMULATOR.md#learning-based-controllers-ssdwsnsimenvsdwsnenv)
 of the reference for the observation, action and reward definitions.
+
+A language model fits the same loop: the `llm` controller turns the view
+into a prompt and the model's answer into checked in-band actions, with
+decision latency and a response cache that makes runs reproducible. See
+[LLM controller](llm.md).
+
+## Control-plane proposals
+
+Controller placement, view synchronisation and failover are proposals too.
+The `control_plane` section runs one controller per group of sinks
+([the model](SIMULATOR.md#several-controllers-control_plane)), and a sweep
+compares the settings on the same seeds:
+
+```bash
+python -m ssdwsn.sim sweep -c examples/scenarios/multi_controller.json \
+    --param control_plane.sync_interval --values 10 0 60 -j 4
+```
+
+Inside a controller, `self.domain` is its domain, `self.connected_sinks()`
+the sinks it serves now, `NodeView.origin` the domain each node in its view
+came from, and `on_sync(peer, nodes)` is called after each east-west update.
+A new synchronisation or failover policy goes in a `Network` subclass, by
+overriding `_sync_timer`, `delegate` or `_failover`.
+[The test-bed guide](testbed.md#several-controllers) shows what one
+controller per sink and failover change during a regional outage.

@@ -115,6 +115,7 @@ python -m ssdwsn.sim run -c examples/scenarios/random100.json \
 | `dynamic_links.json` | time-varying links and walking nodes |
 | `testbed_faults.json` | regional crash, pulsed jammer, controller outage, selective forwarding |
 | `llm_grid49.json` | a language model as the controller, against `link-quality` (needs a model server: see [LLM controller](llm.md)) |
+| `multi_controller.json` | one controller per sink, a regional controller outage, failover ([several controllers](testbed.md#several-controllers)) |
 
 All of them send beacons and reports every 30 s (`protocol.beacon_interval`,
 `protocol.report_interval`). The simulator's default is 5 s, which costs
@@ -129,6 +130,9 @@ Sweep one parameter (every value × controller × seed) into a long-format CSV:
 python -m ssdwsn.sim sweep -c examples/scenarios/grid49.json --param traffic.interval \
     --values 1 2 5 10 --controllers shortest-path link-quality --seeds 1 2 3 -j 8 -o sweep.csv
 ```
+
+The values share the seeds, so the sweep also prints each value's paired
+difference against the first one.
 
 Write a JSON Lines packet trace per run with `run --trace traces/`. The record
 types are listed in [testbed.md](testbed.md#observing-a-run).

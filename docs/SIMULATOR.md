@@ -32,7 +32,7 @@ Features at a glance:
 | MAC | 802.15.4 CSMA/CA with ACKs, retries and IFS, or ContikiMAC-style low-power listening with phase lock |
 | mobility | random waypoint, with location shadowing that decorrelates as nodes move |
 | data plane | SDN-WISE beacons, reports, aggregation, requests, OPEN_PATH/CONFIG, windowed flow table with idle and hard timeouts |
-| control plane | report-based `NetworkView`, in-band `ControllerAPI`, plug-in controllers, opt-in path repair, Gymnasium-style RL env |
+| control plane | report-based `NetworkView`, in-band `ControllerAPI`, plug-in controllers, opt-in path repair, one or several controllers (east-west updates, delegation, failover), Gymnasium-style RL env, language-model controller |
 | energy | MICAz state currents, sleep state, constant or solar harvesting |
 | test bed | scheduled node crashes and reboots, regional failures, controller outages, jammers, link degradation, blackhole/selective-forwarding/sinkhole attackers, packet traces, parameter sweeps |
 | validation | analytical PER tests and a replay of an ns-3.41 lr-wpan study (`validation/simulator/NS3_CROSSCHECK.md`) |
@@ -76,6 +76,9 @@ python -m ssdwsn.sim sweep -c examples/scenarios/grid49.json --param traffic.int
     --values 1 2 5 10 --controllers shortest-path link-quality --seeds 1 2 3 -j 8 -o sweep.csv
 ```
 
+Every value runs on the same seeds, so under each metric the sweep also
+prints the paired difference of each value against the first one.
+
 Write a JSON Lines packet trace per run with `run --trace DIR`, or
 `Network(cfg, ctrl, seed, trace="run.jsonl")`. The record types are listed in
 `ssdwsn/sim/trace.py`: `tx`, `collision`, `corrupt`, `mac_fail`, `gen`,
@@ -99,6 +102,7 @@ Example scenarios in `examples/scenarios/`:
 | `dynamic_links.json` | time-varying links and walking nodes |
 | `testbed_faults.json` | regional crash, pulsed jammer, controller outage, selective forwarding |
 | `llm_grid49.json` | `link-quality` against the `llm` controller (needs a model server; [LLM controller](llm.md)) |
+| `multi_controller.json` | one controller per sink, a regional controller outage, failover |
 
 From Python:
 
@@ -240,10 +244,63 @@ the simulation by `step_interval` simulated seconds. See
   `delivered`, `energy_j`, `comm_energy_j`, `control_frames`, `dead`). The
   default is `PDR − 0.05·radio mJ/node − 0.01·control frames/node`.
 
+`SDWSNEnv` drives one controller, so it needs
+`control_plane.domains = "single"`.
+
 For a language model in the same loop, see the `llm` controller
 ([LLM controller](llm.md)): it turns the view into a prompt and the model's
 JSON answer into checked in-band actions, with decision latency and a
 response cache for reproducible runs.
+
+## Several controllers: `control_plane`
+
+By default one logical controller serves every sink. The `control_plane`
+section splits the sinks into **control domains**, each with its own
+controller:
+
+```json
+"control_plane": {"domains": "per_sink", "sync_interval": 10, "sync_delay": 0.01,
+                  "failover": true, "failover_delay": 5}
+```
+
+| key | default | |
+|---|---|---|
+| `domains` | `"single"` | `"single"`, `"per_sink"`, or groups of sink ids such as `[[22, 44], [72, 77]]` |
+| `sync_interval` | 10 | seconds between east-west updates; 0: the controllers share nothing |
+| `sync_delay` | 0.01 | one-way delay of the east-west link (s) |
+| `failover` | false | a live controller adopts the sinks of a controller that is down |
+| `failover_delay` | 5 | time to detect the outage and move the sinks (s) |
+
+How the controllers work together:
+
+* **One instance per domain.** Each domain runs its own instance of the
+  scenario's controller, with the same class and parameters;
+  `self.domain` is its index. It receives the packets of its own sinks only,
+  and builds its view from the reports they deliver.
+* **East-west updates.** Every `sync_interval`, each controller sends its
+  peers the nodes whose reports it received since its last update: the
+  node's state and neighbour list, 17 bytes plus 3 per neighbour. A peer
+  keeps an entry only if it is newer than its own. `NodeView.origin` records
+  the domain each node came from, and `on_sync(peer, nodes)` is called after
+  an update.
+* **Delegation.** A controller sends packets only through the sinks it
+  serves (`self.connected_sinks()`). To configure a node of another domain,
+  it asks that domain's controller over the east-west link, and that
+  controller sends the CONFIG through its own sinks.
+* **Outages and failover.** A `controller_outage` event with `"domain": d`
+  (or a list) takes down only those controllers; without it, all of them go
+  down. With `failover`, the sinks of a controller that is down move to the
+  next live controller after `failover_delay`, and move back when it recovers.
+
+With several domains, the summary adds `control_domains`,
+`east_west_messages`, `east_west_bytes`, `east_west_delegations`, `failover`
+and `failback`. The numbers a controller adds itself, such as `llm_*`, are
+summed over the controllers. One `llm` controller per domain gives one
+language-model agent per region ([LLM controller](llm.md#several-agents)).
+
+`examples/scenarios/multi_controller.json` has 100 nodes, 4 sinks and
+time-varying links, and the controller of domain 0 is down from 300 to 600 s.
+Its results are in [the test-bed guide](testbed.md#several-controllers).
 
 ## Models
 
@@ -398,13 +455,15 @@ warmup**. Energy, frame and overhead counters cover the measurement window
 | lifetime | `first_node_death_s`, `half_nodes_death_s`, `alive_fraction`, `radio_duty_cycle` |
 | overhead | `control_frames`, `control_bytes`, `data_frames`, `data_bytes`, `control_overhead_ratio`, `control_frames_per_delivered`, `frames_<type>` (beacon, report, request, config, open_path, aggr, ack, ...) |
 | MAC/PHY | `collisions`, `corrupted_frames`, `retransmissions`, `cca_busy`, `mac_drops`, `duplicates` |
+| control plane | `requests`, `rules_installed`, `table_full`, `rules_mean` |
+| several controllers | `control_domains`, `east_west_messages`, `east_west_bytes`, `east_west_delegations`, `failover`, `failback` |
+| `llm` controller | `llm_decisions`, `llm_calls`, `llm_cache_hits`, `llm_actions_applied`, `llm_actions_rejected`, ... ([LLM controller](llm.md#results)) |
+| losses | `lost_<reason>`: `retries_exceeded`, `channel_access_failure`, `queue_overflow`, `no_rule`, `no_route`, `ttl_expired`, `node_dead`, `node_failed`, `attack`, ... |
+| dynamics | `link_changes` |
 
 `report_pdr` counts the reports that reach a sink, including those carried in
 AGGR packets; `report_delay_*` covers plain REPORT packets only, because an
 aggregated report no longer carries its own timestamp.
-| control plane | `requests`, `rules_installed`, `table_full`, `rules_mean` |
-| losses | `lost_<reason>`: `retries_exceeded`, `channel_access_failure`, `queue_overflow`, `no_rule`, `no_route`, `ttl_expired`, `node_dead`, `node_failed`, `attack`, ... |
-| dynamics | `link_changes` |
 
 When the radio is always on, `energy_mean_j` is dominated by idle listening and
 the MCU, which do not depend on the protocol. To compare how much energy the
@@ -460,7 +519,7 @@ can evaluate.
 ## Scenario files
 
 Scenario files are JSON with the sections `topology`, `radio`, `mac`, `energy`,
-`protocol`, `traffic` and `dynamics`, plus top-level `name`, `description`,
+`protocol`, `traffic`, `dynamics` and `control_plane`, plus top-level `name`, `description`,
 `sim_time`, `warmup`, `seeds`, `controllers`, `controller_params`, `nodes`, `node_params`,
 `sample_interval`, `stop_dead_fraction` and `events`.
 `ssdwsn/sim/config.py` documents every field with its unit and default. Unknown
@@ -505,7 +564,11 @@ State these in your paper's simulation set-up section:
 * The controller predicts link quality from the reported RSSI. It does not
   measure it, so overhearing-based estimators belong in the data plane.
 * The sink–controller link is out-of-band and never loses packets, except
-  during a scheduled `controller_outage`.
+  during a scheduled `controller_outage`. Every controller has the same link
+  delay to its sinks.
+* With several controllers, every domain runs the same controller class. The
+  east-west link has a fixed delay and loses nothing. A controller knows at
+  once when a peer is down, so it never delegates to one.
 * A node whose battery runs dry stays dead even if harvesting would refill it.
 
 ## Tests

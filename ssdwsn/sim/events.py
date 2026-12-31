@@ -14,6 +14,7 @@ a targeted attack or the worst-case failure) or ``region`` ``[x, y, radius]``
 ``fail``               crash the nodes (RAM lost, battery kept)
 ``recover``            reboot crashed nodes
 ``controller_outage``  the controller is unreachable: packets to and from it are lost
+                       (``"domain": d`` or a list: only those control domains)
 ``jammer``             a jammer at ``position`` ``[x, y]`` with ``power_dbm`` (default 0).
                        Optional ``period`` and ``on_time`` (s) make it pulse.
 ``degrade_link``       add ``loss_db`` to ``link`` ``[i, j]`` (both directions unless
@@ -150,10 +151,20 @@ class EventScheduler:
             self.net.nodes[i].recover()
 
     def _do_controller_outage(self, ev):
-        self.net.controller_up = False
+        net = self.net
+        n = len(net.domain_up)
+        dom = ev.get("domain")
+        doms = list(range(n)) if dom is None else ([dom] if isinstance(dom, int) else list(dom))
+        bad = [d for d in doms if not isinstance(d, int) or not 0 <= d < n]
+        if bad:
+            raise ValueError("controller_outage: domain %s out of range (%d control domains)" % (bad, n))
+        down = [d for d in doms if net.domain_up[d]]
+        for d in down:
+            net.set_domain_up(d, False)
 
         def undo():
-            self.net.controller_up = True
+            for d in down:
+                net.set_domain_up(d, True)
         return undo
 
     def _do_jammer(self, ev):

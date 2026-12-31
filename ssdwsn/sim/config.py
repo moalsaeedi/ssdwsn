@@ -24,7 +24,7 @@ import dataclasses
 import json
 import os
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Any, List, Optional
 
 
 @dataclass
@@ -279,6 +279,28 @@ class DynamicsConfig:
 
 
 @dataclass
+class ControlPlaneConfig:
+    """How many controllers there are and how they cooperate.
+
+    Each domain is a set of sinks served by its own controller instance (same
+    class and parameters), with its own view built from the reports that
+    reach its sinks. Controllers exchange view updates over an east-west link
+    and ask the owning peer to configure nodes in its region.
+    """
+    #: "single" (one controller for every sink), "per_sink", or a list of
+    #: sink groups such as [[0, 48], [6, 42]] (node ids of the sinks)
+    domains: Any = "single"
+    #: seconds between east-west view updates (0: controllers share nothing)
+    sync_interval: float = 10.0
+    #: one-way delay of the east-west link (s)
+    sync_delay: float = 0.01
+    #: when a domain's controller is down, a live controller adopts its sinks
+    failover: bool = False
+    #: time to detect a controller outage and move its sinks (s)
+    failover_delay: float = 5.0
+
+
+@dataclass
 class SimConfig:
     name: str = "scenario"
     #: free text describing the scenario (ignored by the simulator)
@@ -309,6 +331,7 @@ class SimConfig:
     protocol: ProtocolConfig = field(default_factory=ProtocolConfig)
     traffic: TrafficConfig = field(default_factory=TrafficConfig)
     dynamics: DynamicsConfig = field(default_factory=DynamicsConfig)
+    control_plane: ControlPlaneConfig = field(default_factory=ControlPlaneConfig)
     #: scheduled scenario events (faults, attacks, jamming, link degradation,
     #: controller outages); see ssdwsn.sim.events
     events: List[dict] = field(default_factory=list)
@@ -406,6 +429,18 @@ class SimConfig:
         if not isinstance(self.node_params, dict) or not all(
                 isinstance(v, dict) for v in self.node_params.values()):
             errors.append("node_params must map node-class names to objects of parameters")
+        cp = self.control_plane
+        if not (cp.domains in ("single", "per_sink") or (
+                isinstance(cp.domains, list) and cp.domains and all(
+                    isinstance(g, list) and g and all(isinstance(i, int) and not isinstance(i, bool) for i in g)
+                    for g in cp.domains))):
+            errors.append('control_plane.domains must be "single", "per_sink" or a list of sink-id lists')
+        if not isinstance(cp.sync_interval, (int, float)) or cp.sync_interval < 0:
+            errors.append("control_plane.sync_interval must be >= 0")
+        if not isinstance(cp.sync_delay, (int, float)) or cp.sync_delay < 0:
+            errors.append("control_plane.sync_delay must be >= 0")
+        if not isinstance(cp.failover_delay, (int, float)) or cp.failover_delay < 0:
+            errors.append("control_plane.failover_delay must be >= 0")
         if errors:
             raise ValueError("invalid configuration: " + "; ".join(errors))
         return self
@@ -463,6 +498,7 @@ _NESTED = {
     "protocol": ProtocolConfig,
     "traffic": TrafficConfig,
     "dynamics": DynamicsConfig,
+    "control_plane": ControlPlaneConfig,
 }
 
 

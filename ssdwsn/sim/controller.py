@@ -34,6 +34,7 @@ import heapq
 import math
 
 from ssdwsn.data.addr import Addr
+from ssdwsn.openflow.entry import Entry
 from ssdwsn.openflow.packet import (AggrPacket, ConfigPacket, ConfigProperty, DataPacket,
                                     OpenPathPacket, ReportPacket, RequestPacket)
 from ssdwsn.sim.node import NO_ROUTE, byte_to_rssi, dst_rule
@@ -62,9 +63,9 @@ def get_controller(name):
 # --------------------------------------------------------------------------
 class NodeView:
     __slots__ = ("idx", "addr", "hops", "energy_j", "initial_energy_j", "pos", "last_report",
-                 "is_sink", "reports", "report_interval")
+                 "is_sink", "reports", "report_interval", "origin")
 
-    def __init__(self, idx, addr, is_sink=False):
+    def __init__(self, idx, addr, is_sink=False, origin=0):
         self.idx = idx
         self.addr = addr
         self.hops = 0 if is_sink else NO_ROUTE
@@ -75,6 +76,8 @@ class NodeView:
         self.is_sink = is_sink
         self.reports = 0
         self.report_interval = None
+        #: control domain whose sinks delivered the latest report (see ControlPlaneConfig)
+        self.origin = origin
 
     @property
     def energy_fraction(self):
@@ -87,10 +90,16 @@ class NetworkView:
     """The controller's global view, built from received reports only.
 
     ``links[u][v]`` is the RSSI (dBm) at which ``v`` hears ``u`` (from v's report).
+    With several control domains, a view also holds what peers sent over the
+    east-west link; ``NodeView.origin`` says which domain each node came from.
     """
 
-    def __init__(self, network, assume_symmetric=True):
+    #: bytes of one node in an east-west update: as in a REPORT, plus 4 for the time
+    SYNC_ENTRY_BYTES, SYNC_NEIGHBOUR_BYTES = 17, 3
+
+    def __init__(self, network, assume_symmetric=True, domain=0):
         self._net = network
+        self.domain = domain
         self.assume_symmetric = assume_symmetric
         self.nodes = {}
         self.links = {}   # links[u][v]: v hears u
@@ -102,8 +111,9 @@ class NetworkView:
         #: uncertainty (dB) of a reported RSSI w.r.t. the power of a future frame:
         #: per-frame fading plus ~2 dB estimation error of the EWMA'd beacon RSSI
         self.link_sigma_db = math.sqrt(radio.fading_std_db ** 2 + 2.0 ** 2)
+        home = getattr(network, "home_domain", {})
         for s in network.sinks:
-            self.nodes[s] = NodeView(s, network.addr_of(s), True)
+            self.nodes[s] = NodeView(s, network.addr_of(s), True, home.get(s, 0))
 
     @property
     def now(self):
@@ -167,15 +177,21 @@ class NetworkView:
                 nv.initial_energy_j = nv.energy_j
         pos = rp.getPosition()
         nv.pos = (pos[0], pos[1])
-        changed = False
+        nv.origin = self.domain
         heard = {}
         for ng in rp.getNeighbors():
             u = self._net.idx_of(ng["addr"])
             if u is None or u == src_idx:
                 continue
             heard[u] = byte_to_rssi(ng["rssi"])
+        return self._set_heard(src_idx, heard)
+
+    def _set_heard(self, src_idx, heard):
+        """Replace what ``src_idx`` hears; True if its set of neighbours changed."""
+        for u in heard:
             if u not in self.nodes:
-                self.nodes[u] = NodeView(u, self._net.addr_of(u), self._net.nodes[u].is_sink)
+                self.nodes[u] = NodeView(u, self._net.addr_of(u), self._net.nodes[u].is_sink, self.domain)
+        changed = False
         old = self.heard.get(src_idx, {})
         if set(old) != set(heard):
             changed = True
@@ -189,6 +205,39 @@ class NetworkView:
         if changed:
             self.version += 1
         return changed
+
+    # -- east-west exchange between control domains --------------------------------
+    def export(self, since):
+        """Entries for the nodes this domain heard directly with a report after ``since``."""
+        out = []
+        for i, nv in self.nodes.items():
+            if nv.is_sink or nv.origin != self.domain or nv.last_report is None or nv.last_report <= since:
+                continue
+            out.append({"idx": i, "hops": nv.hops, "energy_j": nv.energy_j, "initial_energy_j": nv.initial_energy_j,
+                        "pos": nv.pos, "last_report": nv.last_report, "report_interval": nv.report_interval,
+                        "origin": nv.origin, "heard": dict(self.heard.get(i, {}))})
+        return out
+
+    @classmethod
+    def entry_bytes(cls, entries):
+        return sum(cls.SYNC_ENTRY_BYTES + cls.SYNC_NEIGHBOUR_BYTES * len(e["heard"]) for e in entries)
+
+    def merge(self, entries):
+        """Take the peer's entries that are newer than ours; returns the nodes updated."""
+        updated = []
+        for e in entries:
+            i = e["idx"]
+            nv = self.nodes.get(i)
+            if nv is not None and (nv.is_sink or (nv.last_report is not None and nv.last_report >= e["last_report"])):
+                continue
+            if nv is None:
+                nv = self.nodes[i] = NodeView(i, self._net.addr_of(i))
+            nv.hops, nv.energy_j, nv.initial_energy_j = e["hops"], e["energy_j"], e["initial_energy_j"]
+            nv.pos, nv.last_report, nv.report_interval = e["pos"], e["last_report"], e["report_interval"]
+            nv.origin = e["origin"]
+            self._set_heard(i, e["heard"])
+            updated.append(i)
+        return updated
 
     def remove_node(self, idx):
         for v in self.links.pop(idx, {}):
@@ -234,14 +283,15 @@ class NetworkView:
         path.reverse()
         return path
 
-    def downstream_path(self, node):
-        """Min-ETX control path sink -> node (for source-routed control packets).
+    def downstream_path(self, node, sinks=None):
+        """Min-ETX control path sink -> node (for source-routed control packets),
+        from one of ``sinks`` (default: every sink in the view).
 
         Unit (hop-count) costs would systematically pick the longest, weakest
         links, on which source-routed CONFIG / OPEN_PATH packets get lost.
         """
         best, best_cost = None, math.inf
-        for s in self.sinks():
+        for s in (self.sinks() if sinks is None else sinks):
             p = self.shortest_path(s, node, self.etx)
             if p is None:
                 continue
@@ -257,8 +307,9 @@ class ControllerAPI:
 
     MAX_PATH = 40
 
-    def __init__(self, network):
+    def __init__(self, network, controller=None):
         self._net = network
+        self._ctrl = controller
         self.p = network.cfg.protocol
         #: routes installed with install_path: (first, last) -> [n0, ..., dst]
         self.routes = {}
@@ -267,8 +318,27 @@ class ControllerAPI:
     def now(self):
         return self._net.sim.now
 
-    def _send_config(self, node, prop, value):
-        path = self._net.controller.view.downstream_path(node)
+    @property
+    def ctrl(self):
+        return self._ctrl if self._ctrl is not None else self._net.controller
+
+    def _owner(self, node):
+        """Control domain responsible for ``node``: its sink's, or where its latest report arrived."""
+        net = self._net
+        if node in net.sink_domain:
+            return net.sink_domain[node]
+        nv = self.ctrl.view.node(node)
+        return nv.origin if nv is not None else self.ctrl.domain
+
+    def _send_config(self, node, prop, value, delegated=False):
+        ctrl = self.ctrl
+        owner = self._owner(node)
+        if owner != ctrl.domain and not delegated and self._net.delegate(ctrl.domain, owner, node, prop, value):
+            return True             # the peer that owns the node sends it, through its own sinks
+        if node in self._net.sinks and self._net.sink_domain[node] == ctrl.domain and prop == ConfigProperty.ADD_RULE:
+            self._net.nodes[node].install(Entry(bytearray(value)))
+            return True
+        path = ctrl.view.downstream_path(node, ctrl.connected_sinks())
         if path is None or len(path) > self.MAX_PATH:
             self._net.metrics.event("config_unroutable")
             return False
@@ -279,12 +349,12 @@ class ControllerAPI:
         cp.setTtl(self.p.ttl)
         cp.setTS(self.now)
         self._net.metrics.event("config_sent")
-        self._net.from_controller(cp, sink, path)
+        self._net.from_controller(cp, sink, path, ctrl.domain)
         return True
 
     def install_rule(self, node, entry):
         """Install an :class:`~ssdwsn.openflow.entry.Entry` in ``node``'s flow table."""
-        if node in self._net.sinks:
+        if node in self._net.sinks and self._net.sink_domain[node] == self.ctrl.domain:
             self._net.nodes[node].install(entry)
             return True
         return self._send_config(node, ConfigProperty.ADD_RULE, entry.toByteArray())
@@ -325,19 +395,19 @@ class ControllerAPI:
             return False
         self.routes[(path[0], path[-1])] = list(path)
         idle = self.p.rule_idle_timeout if idle_timeout is None else idle_timeout
-        sinks = self._net.sinks
+        sinks = self.ctrl.connected_sinks()
         if method == "auto":
             method = "open_path" if (path[-1] in sinks and len(path) <= self.MAX_PATH) else "config"
         if method == "open_path":
             if path[-1] not in sinks:
-                raise ValueError("open_path requires a route that ends at a sink")
+                raise ValueError("open_path requires a route that ends at a sink of this controller")
             rev = list(reversed(path))
             addrs = [self._net.addr_of(i) for i in rev]
             op = OpenPathPacket(net=self.p.net_id, src=addrs[0], dst=addrs[1], path=addrs)
             op.setTtl(self.p.ttl)
             op.setTS(self.now)
             self._net.metrics.event("open_path_sent")
-            self._net.from_controller(op, rev[0], rev)
+            self._net.from_controller(op, rev[0], rev, self.ctrl.domain)
             return True
         dst = self._net.addr_of(path[-1])
         for u, v in zip(path[:-1], path[1:]):
@@ -388,11 +458,15 @@ class Controller:
         self.requests_handled = 0
 
     # -- wiring (done by the Network) ---------------------------------------
-    def attach(self, network):
+    #: index of this controller's control domain (0 with a single controller)
+    domain = 0
+
+    def attach(self, network, domain=0):
+        self.domain = domain
         self.sim = network.sim
-        self.rng = network.sim.rng("controller")
-        self.view = NetworkView(network, self.assume_symmetric)
-        self.api = ControllerAPI(network)
+        self.rng = network.sim.rng("controller" if domain == 0 else "controller%d" % domain)
+        self.view = NetworkView(network, self.assume_symmetric, domain)
+        self.api = ControllerAPI(network, self)
         self._net = network
         if self.control_interval:
             self.sim.schedule(self.control_interval, self._interval_timer)
@@ -492,9 +566,16 @@ class Controller:
             data += parts[k].getReqPayload()
         return DataPacket(data)
 
+    def connected_sinks(self):
+        """The sinks this controller serves now (they change on failover)."""
+        return [s for s in self._net.sinks if self._net.sink_domain[s] == self.domain]
+
     # -- override points --------------------------------------------------------
     def on_start(self):
         pass
+
+    def on_sync(self, peer, nodes):
+        """An east-west update from controller ``peer`` refreshed ``nodes`` in the view."""
 
     def on_report(self, node):
         pass

@@ -6,7 +6,7 @@ from ssdwsn.data.addr import Addr
 from ssdwsn.sim import topology as topo
 from ssdwsn.sim.channel import Channel
 from ssdwsn.sim.config import SimConfig
-from ssdwsn.sim.controller import Controller, get_controller
+from ssdwsn.sim.controller import Controller, NetworkView, get_controller
 from ssdwsn.sim.engine import Simulator
 from ssdwsn.sim.metrics import Metrics
 from ssdwsn.sim.node import SimNode, resolve_node_class
@@ -55,14 +55,28 @@ class Network:
             init = self.topology.energy_j.get(i, e.initial_energy_j) if e.use_topology_energy else e.initial_energy_j
             self.nodes.append(self.node_class(self, i, pos, i in self.sinks, init))
         self.channel.nodes = self.nodes
+        self.domains = self._build_domains()
+        #: sink -> the control domain it belongs to, and the one serving it now (failover)
+        self.home_domain = {s: d for d, group in enumerate(self.domains) for s in group}
+        self.sink_domain = dict(self.home_domain)
+        self.domain_up = [True] * len(self.domains)
+        #: time of the last east-west update sent from domain d to domain e (-1: send everything)
+        self._synced = [[-1.0] * len(self.domains) for _ in self.domains]
         if isinstance(controller, str):
             params = self.cfg.controller_params.get(controller, {})
-            controller = get_controller(controller)(**params)
+            make = lambda: get_controller(controller)(**params)  # noqa: E731
         elif isinstance(controller, type):
-            controller = controller()
-        if not isinstance(controller, Controller):
+            make = controller
+        elif isinstance(controller, Controller):
+            first, make = controller, (lambda: type(first)(**first.params))
+        else:
+            make = None
+        self.controllers = [controller if isinstance(controller, Controller) and d == 0 else make()
+                            for d in range(len(self.domains))] if make else []
+        if not self.controllers or not all(isinstance(c, Controller) for c in self.controllers):
             raise TypeError("controller must be a Controller instance, class or registered name")
-        self.controller = controller
+        #: the controller of domain 0 (the only one, unless control_plane.domains says otherwise)
+        self.controller = self.controllers[0]
         self.traffic = TrafficGenerator(self)
         self.dynamics = LinkDynamics(self)
         self.events = EventScheduler(self)
@@ -75,6 +89,19 @@ class Network:
         self._started = False
 
     _links = None
+
+    def _build_domains(self):
+        spec = self.cfg.control_plane.domains
+        if spec == "single":
+            return [list(self.sinks)]
+        if spec == "per_sink":
+            return [[s] for s in self.sinks]
+        groups = [sorted(set(g)) for g in spec]
+        flat = [s for g in groups for s in g]
+        if sorted(flat) != sorted(self.sinks):
+            raise ValueError("control_plane.domains must put every sink %s in exactly one group, got %s"
+                             % (self.sinks, spec))
+        return groups
 
     def _build_topology(self):
         t = self.cfg.topology
@@ -100,35 +127,115 @@ class Network:
         return self._idx.get(addr.intValue())
 
     # -- sink <-> controller out-of-band link ------------------------------
-    #: False during a scenario "controller_outage": packets to and from the
-    #: controller are lost
-    controller_up = True
+    @property
+    def controller_up(self):
+        """False while any controller is down (scenario event "controller_outage")."""
+        return all(self.domain_up)
+
+    @controller_up.setter
+    def controller_up(self, up):
+        for d in range(len(self.domain_up)):
+            self.set_domain_up(d, up)
 
     def to_controller(self, packet, sink_idx):
-        if not self.controller_up:
+        d = self.sink_domain[sink_idx]
+        if not self.domain_up[d]:
             self.metrics.event("controller_outage_drop")
             return
-        d = self.cfg.protocol.controller_link_delay + self.cfg.protocol.controller_processing_delay
-        self.sim.schedule(d, self._packet_in, packet, sink_idx)
+        delay = self.cfg.protocol.controller_link_delay + self.cfg.protocol.controller_processing_delay
+        self.sim.schedule(delay, self._packet_in, packet, sink_idx, d)
 
-    def _packet_in(self, packet, sink_idx):
-        if not self.controller_up:
+    def _packet_in(self, packet, sink_idx, domain=0):
+        if not self.domain_up[domain]:
             self.metrics.event("controller_outage_drop")
             return
         if self.tracer is not None:
             self.tracer.write("ctrl_in", node=sink_idx, type=PACKET_TYPE_NAMES.get(packet.getType(), "other"),
                               src=self.idx_of(packet.getSrc()))
-        self.controller.packet_in(packet, sink_idx)
+        self.controllers[domain].packet_in(packet, sink_idx)
 
-    def from_controller(self, packet, sink_idx, path):
-        if not self.controller_up:
+    def from_controller(self, packet, sink_idx, path, domain=0):
+        if not self.domain_up[domain]:
             self.metrics.event("controller_outage_drop")
             return
+        if self.sink_domain[sink_idx] != domain:
+            raise ValueError("controller %d cannot send through sink %d, which it does not serve"
+                             % (domain, sink_idx))
         if self.tracer is not None:
             self.tracer.write("ctrl_out", node=sink_idx, type=PACKET_TYPE_NAMES.get(packet.getType(), "other"),
                               path=list(path) if path else None)
         d = self.cfg.protocol.controller_link_delay
         self.sim.schedule(d, self.nodes[sink_idx].inject_downstream, packet, path)
+
+    # -- several controllers: east-west link, delegation, failover ------------
+    def set_domain_up(self, domain, up):
+        """Take a controller down or bring it back (with failover, its sinks move)."""
+        if self.domain_up[domain] == bool(up):
+            return
+        self.domain_up[domain] = bool(up)
+        cp = self.cfg.control_plane
+        if up:
+            moved = [s for s, d in self.home_domain.items() if d == domain and self.sink_domain[s] != domain]
+            for s in moved:
+                self.sink_domain[s] = domain
+            if moved:
+                self.metrics.event("failback")
+            for k in range(len(self.domains)):
+                self._synced[k][domain] = self._synced[domain][k] = -1.0   # full resync
+        elif cp.failover and len(self.domains) > 1:
+            self.sim.schedule(cp.failover_delay, self._failover, domain)
+
+    def _failover(self, domain):
+        if self.domain_up[domain]:
+            return
+        n = len(self.domains)
+        live = [(domain + k) % n for k in range(1, n) if self.domain_up[(domain + k) % n]]
+        mine = [s for s, d in self.sink_domain.items() if d == domain]
+        if not live or not mine:
+            return
+        for s in mine:
+            self.sink_domain[s] = live[0]
+        self.metrics.event("failover")
+        if self.tracer is not None:
+            self.tracer.write("failover", domain=domain, to=live[0], sinks=mine)
+
+    def delegate(self, frm, to, node, prop, value):
+        """Controller ``frm`` asks peer ``to`` to configure ``node``; False if it cannot."""
+        if to == frm or not self.domain_up[to] or not 0 <= to < len(self.controllers):
+            return False
+        self.metrics.event("east_west_delegations")
+        self.metrics.event("east_west_bytes", 8 + len(value))
+
+        def deliver():
+            if self.domain_up[to]:
+                self.controllers[to].api._send_config(node, prop, value, delegated=True)
+        self.sim.schedule(self.cfg.control_plane.sync_delay, deliver)
+        return True
+
+    def _sync_timer(self):
+        for d, c in enumerate(self.controllers):
+            if not self.domain_up[d]:
+                continue
+            for e in range(len(self.controllers)):
+                if e == d:
+                    continue
+                entries = c.view.export(self._synced[d][e])
+                if not entries:
+                    continue
+                self._synced[d][e] = self.sim.now
+                self.metrics.event("east_west_messages")
+                self.metrics.event("east_west_bytes", 8 + NetworkView.entry_bytes(entries))
+                self.sim.schedule(self.cfg.control_plane.sync_delay, self._sync_deliver, d, e, entries)
+        self.sim.schedule(self.cfg.control_plane.sync_interval, self._sync_timer)
+
+    def _sync_deliver(self, frm, to, entries):
+        if not self.domain_up[to]:
+            self._synced[frm][to] = -1.0        # lost: send everything next time
+            return
+        ctrl = self.controllers[to]
+        updated = ctrl.view.merge(entries)
+        if updated:
+            ctrl.on_sync(frm, updated)
 
     # -- life cycle -----------------------------------------------------------
     def on_node_death(self, node):
@@ -189,7 +296,11 @@ class Network:
         self.dynamics.start()
         if self.cfg.protocol.static_routes:
             self._install_static_routes()
-        self.controller.attach(self)
+        for d, c in enumerate(self.controllers):
+            c.attach(self, d)
+        n = len(self.controllers)
+        if n > 1 and self.cfg.control_plane.sync_interval > 0:
+            self.sim.schedule(self.cfg.control_plane.sync_interval, self._sync_timer)
         for n in self.nodes:
             n.start()
         self.traffic.start()
@@ -216,7 +327,14 @@ class Network:
 
     def summary(self):
         s = self.metrics.summary()
-        s.update(self.controller.extra_metrics())
+        for c in self.controllers:
+            for k, v in c.extra_metrics().items():
+                s[k] = s.get(k, 0) + v if isinstance(v, (int, float)) else v
+        if len(self.controllers) > 1:
+            ev = self.metrics.events
+            s["control_domains"] = len(self.controllers)
+            for k in ("east_west_messages", "east_west_bytes", "east_west_delegations", "failover", "failback"):
+                s[k] = ev.get(k, 0)
         s["controller"] = self.controller.name
         s["node"] = self.node_name
         s["seed"] = self.seed

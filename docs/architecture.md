@@ -25,7 +25,7 @@ flowchart LR
     CFG["config.py<br/>SimConfig (JSON scenario)"] --> NET["network.py<br/>Network: builds and runs one scenario"]
     NET --> ENG["engine.py<br/>event kernel, named RNG streams"]
     NET --> NODE["node.py + flowtable.py<br/>SDN-WISE data plane"]
-    NET --> CTRL["controller.py<br/>NetworkView · ControllerAPI · controllers"]
+    NET --> CTRL["controller.py<br/>NetworkView · ControllerAPI · controllers<br/>(one per control domain)"]
     NET --> EVT["events.py<br/>faults, attacks, jammers"]
     NET --> DYN["dynamics.py<br/>fading links, mobility"]
     NET --> TRF["traffic.py"]
@@ -53,7 +53,7 @@ flowchart LR
 | `traffic.py` | periodic, Poisson and burst traffic |
 | `dynamics.py` | Gauss-Markov shadowing and random-waypoint mobility |
 | `events.py` | scheduled faults, attacks, jammers, link degradation, controller outages |
-| `network.py` | assembles one scenario, runs it, and provides `every()` probes |
+| `network.py` | assembles one scenario, runs it, and provides `every()` probes; with several controllers, the east-west link, delegation and failover |
 | `metrics.py`, `trace.py` | per-packet records, counters, the summary; JSON Lines traces |
 | `experiment.py` | parallel runs over seeds and controllers, mean ± CI, paired comparison, sweeps |
 | `replay.py`, `replay_viewer.html` | the replay recorder, the HTML player and the video export |
