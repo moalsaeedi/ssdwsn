@@ -363,6 +363,12 @@ class Controller:
     repair_paths = False
 
     def __init__(self, **params):
+        # a parameter must override a class attribute, so a misspelt name in
+        # controller_params raises instead of silently running the default
+        unknown = sorted(k for k in params if k.startswith("_") or not hasattr(type(self), k))
+        if unknown:
+            raise TypeError("%s: unknown controller parameter(s) %s; declare them as class attributes"
+                            % (type(self).__name__, ", ".join(unknown)))
         self.params = params
         for k, v in params.items():
             setattr(self, k, v)

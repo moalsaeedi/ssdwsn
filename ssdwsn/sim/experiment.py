@@ -194,17 +194,43 @@ def format_table(summary, metrics=None):
     cols = [max(len(c), 22) for c in ctrls]
     lines = ["%-*s  %s" % (w0, "metric", "  ".join("%-*s" % (w, c) for w, c in zip(cols, ctrls)))]
     for m in metrics:
+        stats = [summary[c].get(m) for c in ctrls]
+        d = row_decimals((st["mean"], st["ci95"]) for st in stats if st is not None)
         cells = []
-        for w, c in zip(cols, ctrls):
-            st = summary[c].get(m)
+        for w, st in zip(cols, stats):
             if st is None or math.isnan(st["mean"]):
                 cells.append("%-*s" % (w, "n/a"))
-            elif math.isnan(st["ci95"]):
-                cells.append("%-*s" % (w, _fmt(st["mean"])))
             else:
-                cells.append("%-*s" % (w, "%s ± %s" % (_fmt(st["mean"]), _fmt(st["ci95"]))))
+                cells.append("%-*s" % (w, fmt_ci(st["mean"], st["ci95"], decimals=d)))
         lines.append("%-*s  %s" % (w0, m, "  ".join(cells)))
     return "\n".join(lines)
+
+
+def ci_decimals(mean, ci):
+    """Decimal places that round ``ci`` to two significant digits (None without a CI)."""
+    if ci is None or math.isnan(ci) or math.isnan(mean):
+        return None
+    if ci == 0:
+        return 0 if float(mean).is_integer() else 3
+    return min(6, max(0, 1 - math.floor(math.log10(abs(ci)))))
+
+
+def row_decimals(pairs):
+    """The decimal places for a row of ``(mean, ci)`` cells: the finest any cell needs,
+    so that the values of one metric line up (``1470.0 ± 10.0  1477.9 ± 9.7``)."""
+    ds = [d for d in (ci_decimals(m, c) for m, c in pairs) if d is not None]
+    return max(ds) if ds else None
+
+
+def fmt_ci(mean, ci, sign=False, decimals=None):
+    """``mean ± ci`` with the interval rounded to two significant digits and the
+    mean to the same decimal place (``0.9570 ± 0.0056``, ``10.5 ± 3.3``), or to
+    ``decimals`` places when given."""
+    if ci is None or math.isnan(ci):
+        s = _fmt(mean)
+        return ("+" + s) if sign and mean >= 0 else s
+    d = ci_decimals(mean, ci) if decimals is None else decimals
+    return "%s ± %.*f" % (("%+.*f" if sign else "%.*f") % (d, mean), d, ci)
 
 
 def _fmt(v):

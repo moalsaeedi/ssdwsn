@@ -430,6 +430,11 @@
     if (m === "radio_duty_cycle") return (100 * v).toFixed(2) + " %";
     return v.toFixed(3);
   }
+  function signed(v, m) {
+    let s = fmt(v, m);
+    if (/^-0(\.0+)?$/.test(s)) s = s.slice(1);
+    return (s[0] === "-" ? "" : "+") + s;
+  }
 
   function drawIntro(a) {
     g.fillStyle = C.bg; g.fillRect(0, 0, W, H); g.globalAlpha = a;
@@ -470,7 +475,7 @@
     text("experiment result", W / 2, 140, 52, C.text, { align: "center", bold: true });
     text(cs.length + (cs.length === 1 ? " controller" : " controllers") + " × " + E.seeds.length + " seeds, common random numbers  ·  mean ± 95% CI",
       W / 2, 192, 23, C.dim, { align: "center" });
-    const left = 140, labelW = 360, colW = Math.min(440, (W - 2 * left - labelW) / cs.length), rowH = 84, y0 = 270;
+    const left = 140, labelW = 440, colW = Math.min(440, (W - 2 * left - labelW) / cs.length), rowH = 84, y0 = 270;
     text("metric", left, y0, 21, C.dim, { bold: true });
     cs.forEach((c, j) => {
       const lab = (E.labels && E.labels[c]) || c;
@@ -480,15 +485,15 @@
     E.metrics.forEach((m, i) => {
       const y = y0 + 34 + i * rowH;
       rrect(left - 20, y, W - 2 * left + 40, rowH - 10, 8, i % 2 ? "#141a22" : "#18202a");
-      text(NAMES[m] || m, left, y + 45, 25, C.text);
+      text(fit(NAMES[m] || m, labelW - 24, 25), left, y + 45, 25, C.text);
       cs.forEach((c, j) => {
         const [mu, ci] = E.table[c][m], x = left + labelW + j * colW;
         text(fmt(mu, m) + (ci === null ? "" : " ± " + fmt(ci, m)), x, y + (j === 0 ? 45 : 34), 24, C.text, { mono: true });
         if (j > 0 && E.paired[m] && E.paired[m][c]) {
           const [d, dci, s] = E.paired[m][c];
-          text("Δ " + (d >= 0 ? "+" : "") + fmt(d, m) + (dci === null ? "" : " ± " + fmt(dci, m)) + (s ? "  significant" : "  n.s."),
+          text("Δ " + signed(d, m) + (dci === null ? "" : " ± " + fmt(dci, m)) + (s ? "  significant" : "  n.s."),
             x, y + 62, 17, s ? C.data : C.faint, { mono: true });
-          if (s) sig.push((E.labels[c] || c) + ": " + (NAMES[m] || m) + " " + (d >= 0 ? "+" : "") + fmt(d, m));
+          if (s) sig.push((E.labels[c] || c) + ": " + (NAMES[m] || m) + " " + signed(d, m));
         }
       });
     });
@@ -532,22 +537,30 @@
   let speed = SPEEDS.reduce((b, s) => Math.abs(Math.log(s / (END / 60))) < Math.abs(Math.log(b / (END / 60))) ? s : b, SPEEDS[0]);
   for (const s of SPEEDS) { const o = document.createElement("option"); o.value = s; o.textContent = fmtSpeed(s); if (s === speed) o.selected = true; speedSel.appendChild(o); }
   seek.max = END;
-  let t = 0, playing = true, results = false, last = null;
+  // ?t=600 opens the player paused at that simulated time (a link to a moment)
+  const T0 = Math.max(0, Math.min(END, parseFloat(Q.get("t")) || 0));
+  let t = T0, playing = !Q.has("t"), results = false, last = null;
   function setPlaying(p) { playing = p; if (p && t >= END) t = 0; if (p) results = false; playBtn.textContent = p ? "Pause" : "Play"; }
+  setPlaying(playing);
   playBtn.addEventListener("click", () => setPlaying(!playing));
   cv.addEventListener("click", () => setPlaying(!playing));
   resBtn.addEventListener("click", () => { results = !results; if (results) setPlaying(false); });
   speedSel.addEventListener("change", () => { speed = +speedSel.value; });
+  let dragging = false;
   seek.addEventListener("input", () => { t = +seek.value; results = false; });
+  seek.addEventListener("pointerdown", () => { dragging = true; });
+  window.addEventListener("pointerup", () => { dragging = false; });
   document.addEventListener("keydown", e => {
     if (e.target === speedSel) return;
+    if (e.target === seek && e.key.startsWith("Arrow")) return;      // the slider moves itself
     if (e.key === " ") { e.preventDefault(); setPlaying(!playing); }
     else if (e.key === "ArrowRight") { t = Math.min(END, t + Math.max(1, speed)); results = false; }
     else if (e.key === "ArrowLeft") { t = Math.max(0, t - Math.max(1, speed)); results = false; }
     else if (e.key === "Home") { t = 0; results = false; }
     else if (e.key === "r") { results = !results; if (results) setPlaying(false); }
   });
-  function frame(now) {
+  function frame() {
+    const now = performance.now();
     if (last !== null && playing) {
       t = Math.min(END, t + Math.min(0.1, (now - last) / 1000) * speed);
       if (t >= END) { setPlaying(false); results = true; }
@@ -555,7 +568,7 @@
     last = now;
     drawScene(t, speed);
     if (results) drawResults(1);
-    if (document.activeElement !== seek) seek.value = t;
+    if (!dragging) seek.value = t;
     clock.textContent = t.toFixed(1) + " / " + END + " s";
     requestAnimationFrame(frame);
   }

@@ -195,6 +195,30 @@ def test_cli_plugin_loading(tmp_path, capsys):
         CONTROLLERS.pop("cli-plugin", None)
 
 
+def test_controller_params_are_settable_and_checked(tmp_path, capsys):
+    from ssdwsn.sim.__main__ import main
+    cfg = small_cfg().copy(**{"controller_params.link-quality.repair_paths": True})
+    assert cfg.controller_params == {"link-quality": {"repair_paths": True}}
+    assert Network(cfg, "link-quality", seed=1).controller.repair_paths is True
+    with pytest.raises(TypeError, match="repair_path"):
+        Network(cfg.copy(controller_params={"link-quality": {"repair_path": True}}), "link-quality", seed=1)
+    with pytest.raises(ValueError):
+        cfg.copy(controller_params={"link-quality": 3})
+    with pytest.raises(KeyError):
+        cfg.copy(**{"traffic.interval.x": 1})
+
+    small = ["--set", "topology.nodes=9", "--set", "sim_time=60", "--set", "warmup=20", "--seeds", "1"]
+    with pytest.raises(SystemExit):           # misspelt parameter: argparse error, nothing runs
+        main(["run", "--controllers", "link-quality", "--set", "controller_params.link-quality.repairs=true"] + small)
+    with pytest.raises(SystemExit):
+        main(["sweep", "--param", "controller_params.link-quality.repairs", "--values", "1"] + small)
+    out = tmp_path / "sweep.csv"
+    assert main(["sweep", "--param", "controller_params.link-quality.repair_paths", "--values", "false", "true",
+                 "--controllers", "link-quality", "-o", str(out)] + small) == 0
+    rows = [line.split(",") for line in out.read_text().splitlines()[1:]]
+    assert {r[1] for r in rows if r[3] == "pdr"} == {"False", "True"}
+
+
 def test_rl_env_step_api():
     env = SDWSNEnv(small_cfg(**{"sim_time": 90}), step_interval=20)
     obs, info = env.reset(seed=1)
