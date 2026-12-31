@@ -32,7 +32,7 @@ Features at a glance:
 | MAC | 802.15.4 CSMA/CA with ACKs, retries and IFS, or ContikiMAC-style low-power listening with phase lock |
 | mobility | random waypoint, with location shadowing that decorrelates as nodes move |
 | data plane | SDN-WISE beacons, reports, aggregation, requests, OPEN_PATH/CONFIG, windowed flow table with idle and hard timeouts |
-| control plane | report-based `NetworkView`, in-band `ControllerAPI`, plug-in controllers, opt-in path repair, one or several controllers (east-west updates, delegation, failover), Gymnasium-style RL env, language-model controller |
+| control plane | report-based `NetworkView`, in-band `ControllerAPI`, plug-in controllers, opt-in path repair, one or several controllers (east-west updates, delegation, failover), a supervisor agent above them, Gymnasium-style RL env, language-model controller |
 | energy | MICAz state currents, sleep state, constant or solar harvesting |
 | test bed | scheduled node crashes and reboots, regional failures, controller outages, jammers, link degradation, blackhole/selective-forwarding/sinkhole attackers, packet traces, parameter sweeps |
 | validation | analytical PER tests and a replay of an ns-3.41 lr-wpan study (`validation/simulator/NS3_CROSSCHECK.md`) |
@@ -270,6 +270,8 @@ controller:
 | `sync_delay` | 0.01 | one-way delay of the east-west link (s) |
 | `failover` | false | a live controller adopts the sinks of a controller that is down |
 | `failover_delay` | 5 | time to detect the outage and move the sinks (s) |
+| `supervisor` | null | a supervisor agent above the controllers: `"rules"`, `"llm"` or a registered name ([Agents](agents.md)) |
+| `supervisor_params` | {} | its parameters, e.g. `{"interval": 120}` |
 
 How the controllers work together:
 
@@ -301,6 +303,12 @@ language-model agent per region ([LLM controller](llm.md#several-agents)).
 `examples/scenarios/multi_controller.json` has 100 nodes, 4 sinks and
 time-varying links, and the controller of domain 0 is down from 300 to 600 s.
 Its results are in [the test-bed guide](testbed.md#several-controllers).
+
+A **supervisor** (`control_plane.supervisor`) runs a slow loop above the
+controllers. It reads one row per controller, built from what that
+controller knows. It sets their tunable parameters and region-wide report,
+beacon and aggregation settings, and can move sinks between them; see
+[Agents above the controllers](agents.md).
 
 ## Models
 
@@ -457,6 +465,7 @@ warmup**. Energy, frame and overhead counters cover the measurement window
 | MAC/PHY | `collisions`, `corrupted_frames`, `retransmissions`, `cca_busy`, `mac_drops`, `duplicates` |
 | control plane | `requests`, `rules_installed`, `table_full`, `rules_mean` |
 | several controllers | `control_domains`, `east_west_messages`, `east_west_bytes`, `east_west_delegations`, `failover`, `failback` |
+| supervisor | `supervisor`, `supervisor_decisions`, `supervisor_actions_applied`, `supervisor_actions_rejected`, `supervisor_actions_unchanged`, `supervisor_actions_lost`, ... ([Agents](agents.md)) |
 | `llm` controller | `llm_decisions`, `llm_calls`, `llm_cache_hits`, `llm_actions_applied`, `llm_actions_rejected`, ... ([LLM controller](llm.md#results)) |
 | losses | `lost_<reason>`: `retries_exceeded`, `channel_access_failure`, `queue_overflow`, `no_rule`, `no_route`, `ttl_expired`, `node_dead`, `node_failed`, `attack`, ... |
 | dynamics | `link_changes` |

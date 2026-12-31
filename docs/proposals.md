@@ -253,5 +253,13 @@ the sinks it serves now, `NodeView.origin` the domain each node in its view
 came from, and `on_sync(peer, nodes)` is called after each east-west update.
 A new synchronisation or failover policy goes in a `Network` subclass, by
 overriding `_sync_timer`, `delegate` or `_failover`.
+
+A policy that coordinates the controllers, such as load balancing, sink
+assignment or region-wide duty cycles, is a **supervisor**: a class with a
+`decide(obs)` method, registered with `register_supervisor`
+([Agents above the controllers](agents.md)). Compare it with the best fixed
+setting, not only with no supervisor: in the example scenario, the `rules`
+supervisor beats the defaults but loses to good settings fixed from the
+start.
 [The test-bed guide](testbed.md#several-controllers) shows what one
 controller per sink and failover change during a regional outage.

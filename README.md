@@ -97,6 +97,7 @@ example. See [docs/proposals.md](docs/proposals.md).
 | [Evaluating a proposal](docs/proposals.md) | from a first run to a paper |
 | [Replay player](docs/replay.md) | the interface and video export |
 | [LLM controller](docs/llm.md) | a language model (local or hosted) as the controller |
+| [Agents](docs/agents.md) | a supervisor agent above several controllers: rules, a language model or your own |
 | [Reference](docs/SIMULATOR.md) | every model, metric and limit |
 | [Architecture](docs/architecture.md) | the module map and the repository layout |
 | [Emulator](docs/emulator.md) | the real-time emulator and its web UI |

@@ -543,6 +543,8 @@ class SimNode:
         if p.getDst() == self.addr:
             if p.getType() == ct.DATA:
                 self.metrics.on_delivered(uid, self.p.ttl - p.getTtl(), max(0, p.getPayloadSize()))
+                if self.is_sink:
+                    self.net.sink_data[self.idx] += 1     # what the application behind the sink sees
             return
         if p.getSrc() != self.addr and p.getType() == ct.DATA:
             self.forwarded += 1

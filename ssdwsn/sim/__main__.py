@@ -13,6 +13,7 @@
     python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json --controller link-quality \
                                 --seed 1 -o replay.html --video replay.mp4 --experiment -j 8
     python -m ssdwsn.sim llm-prompt -c examples/scenarios/llm_grid49.json --at 300   # what the model sees
+    python -m ssdwsn.sim llm-prompt -c examples/scenarios/multi_controller.json --supervisor --at 600
 """
 
 import argparse
@@ -25,6 +26,7 @@ import sys
 
 from ssdwsn.sim.config import SimConfig, set_path
 from ssdwsn.sim.controller import CONTROLLERS
+from ssdwsn.sim.supervisor import SUPERVISORS
 from ssdwsn.sim.experiment import (fmt_ci, format_table, load_plugins, paired_comparison, row_decimals,
                                    sweep_paired,
                                    run_experiment, run_sweep, variants, write_sweep_csv)
@@ -104,13 +106,15 @@ def main(argv=None):
                     help="node classes for --experiment (default: the scenario's)")
     rp.add_argument("--seeds", nargs="+", type=int, help="seeds for --experiment (default: the scenario's)")
     rp.add_argument("-j", "--jobs", type=int, default=1, help="parallel processes for --experiment")
-    lp = sub.add_parser("llm-prompt", help="print the prompt the llm controller sends at a decision")
+    lp = sub.add_parser("llm-prompt", help="print the prompt the llm controller (or supervisor) sends at a decision")
     lp.add_argument("-c", "--config", help="scenario JSON file")
     lp.add_argument("--at", type=float, help="time (s): print the last decision at or before it "
                                              "(default: the first decision)")
     lp.add_argument("--seed", type=int, help="seed (default: the scenario's first)")
     lp.add_argument("--node", metavar="NODE_CLASS", help="node class (default: the scenario's first)")
     lp.add_argument("--domain", type=int, default=0, help="with several controllers: whose prompt (default 0)")
+    lp.add_argument("--supervisor", action="store_true",
+                    help="the llm supervisor's prompt, above the scenario's first controller")
     lp.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value")
     lp.add_argument("--plugin", action="append", default=[], help=PLUGIN_HELP)
     args = ap.parse_args(argv)
@@ -118,7 +122,8 @@ def main(argv=None):
     if args.cmd == "list":
         load_plugins(args.plugin)
         width = max(60, shutil.get_terminal_size((120, 24)).columns - 22)
-        for title, registry in (("controllers", CONTROLLERS), ("node classes (data plane)", NODES)):
+        for title, registry in (("controllers", CONTROLLERS), ("node classes (data plane)", NODES),
+                                ("supervisors (control_plane.supervisor)", SUPERVISORS)):
             print("%s%s:" % ("" if registry is CONTROLLERS else "\n", title))
             for name in sorted(registry):
                 line = _summary_line(registry[name].__doc__)
@@ -140,11 +145,12 @@ def main(argv=None):
         controllers = [args.controller or cfg.controllers[0]] + (args.controllers or cfg.controllers)
         nodes = [args.node or cfg.nodes[0]] + (args.nodes or cfg.nodes)
     elif args.cmd == "llm-prompt":
-        controllers, nodes = ["llm"], [args.node or cfg.nodes[0]]
+        controllers = [cfg.controllers[0]] if args.supervisor else ["llm"]
+        nodes = [args.node or cfg.nodes[0]]
     else:
         controllers = args.controllers or cfg.controllers
         nodes = args.nodes or cfg.nodes
-    problem = _check_names(controllers, nodes) or _check_params(cfg)
+    problem = _check_names(controllers, nodes, cfg) or _check_params(cfg)
     if problem:
         ap.error(problem)
 
@@ -222,9 +228,11 @@ def main(argv=None):
     return 0
 
 
-def _check_names(controllers, nodes):
-    """An error message if a controller or node class is not registered, else None."""
-    for kind, names, registry in (("controller", controllers, CONTROLLERS), ("node class", nodes, NODES)):
+def _check_names(controllers, nodes, cfg=None):
+    """An error message if a controller, node class or supervisor is not registered, else None."""
+    sup = [cfg.control_plane.supervisor] if cfg is not None and cfg.control_plane.supervisor else []
+    for kind, names, registry in (("controller", controllers, CONTROLLERS), ("node class", nodes, NODES),
+                                  ("supervisor", sup, SUPERVISORS)):
         for name in names:
             if name not in registry:
                 return "unknown %s %r (registered: %s; load yours with --plugin)" % (
@@ -244,30 +252,44 @@ def _check_params(cfg):
             bad = sorted(k for k in params if k.startswith("_") or not hasattr(cls, k))
             if bad:
                 return "%s %r has no parameter %s" % (kind, name, ", ".join(repr(k) for k in bad))
+    sup = SUPERVISORS.get(cfg.control_plane.supervisor or "")
+    if sup is not None:
+        bad = sorted(k for k in cfg.control_plane.supervisor_params if k.startswith("_") or not hasattr(sup, k))
+        if bad:
+            return "supervisor %r has no parameter %s" % (sup.name, ", ".join(repr(k) for k in bad))
     return None
 
 
 def _llm_prompt(args, cfg, ap):
-    """Run the scenario with an llm controller that records its prompts instead
-    of calling a model, and print the prompt of the last decision at or before --at."""
+    """Run the scenario with an llm controller (or supervisor) that records its prompts
+    instead of calling a model, and print the prompt of the last decision at or before --at."""
     from ssdwsn.sim.llm import LLMController
     from ssdwsn.sim.network import Network
+    from ssdwsn.sim.supervisor import LLMSupervisor
     prompts = []
 
     def record(system, user):
         prompts.append((system, user))
         return '{"actions": []}'
-    params = dict(cfg.controller_params.get("llm", {}), backend=record, offline=False)
-    ctrl = LLMController(**params)
-    at = ctrl.control_interval if args.at is None else args.at
+    if args.supervisor:
+        cp = cfg.control_plane
+        sup = LLMSupervisor(**dict(cp.supervisor_params if cp.supervisor == "llm" else {},
+                                   backend=record, offline=False))
+        ctrl, first, what = cfg.controllers[0], sup.interval, "interval"
+    else:
+        sup = None
+        ctrl = LLMController(**dict(cfg.controller_params.get("llm", {}), backend=record, offline=False))
+        first, what = ctrl.control_interval, "control_interval"
+    at = first if args.at is None else args.at
     if not 0 < at <= cfg.sim_time:
         ap.error("--at must be in (0, sim_time = %g]" % cfg.sim_time)
     seed = cfg.seeds[0] if args.seed is None else args.seed
-    Network(cfg, ctrl, seed=seed, node_class=args.node).run(until=at)
+    Network(cfg, ctrl, seed=seed, node_class=args.node, supervisor=sup).run(until=at)
     if len(prompts) and "you are controller " in prompts[-1][1]:
         prompts = [p for p in prompts if p[1].split("you are controller ")[1].split()[0] == str(args.domain)]
     if not prompts:
-        ap.error("no decision yet at %g s: the first is at %g s (control_interval)" % (at, ctrl.control_interval))
+        ap.error("no decision at or before %g s: the first is at %g s (%s), and none is made "
+                 "when its actions would arrive after sim_time" % (at, first, what))
     system, user = prompts[-1]
     print("=== system prompt ===\n%s\n\n=== user message (seed %d) ===\n%s" % (system, seed, user))
     return 0

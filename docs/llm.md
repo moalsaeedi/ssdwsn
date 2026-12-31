@@ -208,6 +208,11 @@ python -m ssdwsn.sim llm-prompt -c examples/scenarios/multi_controller.json --at
 * Each decision costs one model call per agent. The `llm_*` metrics are
   summed over the agents.
 
+A language model can also supervise the controllers from above, whatever
+they are, with one call per decision for the whole network:
+`"control_plane": {"supervisor": "llm"}`. See
+[Agents above the controllers](agents.md#the-llm-supervisor).
+
 ## Change it
 
 Subclass `LLMController` and register the subclass under a new name, as for

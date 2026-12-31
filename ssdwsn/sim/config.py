@@ -298,6 +298,11 @@ class ControlPlaneConfig:
     failover: bool = False
     #: time to detect a controller outage and move its sinks (s)
     failover_delay: float = 5.0
+    #: a supervisor agent above the controllers: "rules", "llm" or a name
+    #: registered with ssdwsn.sim.supervisor.register_supervisor (None: none)
+    supervisor: Optional[str] = None
+    #: its parameters, e.g. {"interval": 120}
+    supervisor_params: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -441,6 +446,10 @@ class SimConfig:
             errors.append("control_plane.sync_delay must be >= 0")
         if not isinstance(cp.failover_delay, (int, float)) or cp.failover_delay < 0:
             errors.append("control_plane.failover_delay must be >= 0")
+        if cp.supervisor is not None and not isinstance(cp.supervisor, str):
+            errors.append("control_plane.supervisor must be a name or null")
+        if not isinstance(cp.supervisor_params, dict):
+            errors.append("control_plane.supervisor_params must be an object")
         if errors:
             raise ValueError("invalid configuration: " + "; ".join(errors))
         return self

@@ -36,6 +36,7 @@ flowchart LR
     NET --> MET["metrics.py + trace.py"]
     ENV["env.py<br/>Gymnasium-style RL env"] --> NET
     LLM["llm.py<br/>language-model controller"] --> CTRL
+    SUP["supervisor.py<br/>supervisor agent"] --> CTRL
 ```
 
 | module | role |
@@ -59,6 +60,7 @@ flowchart LR
 | `replay.py`, `replay_viewer.html` | the replay recorder, the HTML player and the video export |
 | `env.py` | the reinforcement-learning environment |
 | `llm.py` | the `llm` controller: prompts from the view, guardrails, decision latency, the response cache and the model backends |
+| `supervisor.py` | the supervisor above the controllers: its observation, the checked actions and their delivery, the `rules` and `llm` supervisors and the registry |
 
 ### What happens in one run
 

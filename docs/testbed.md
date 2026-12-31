@@ -116,7 +116,10 @@ and the nodes send 500 ± 82 more flow requests than with one controller.
 Any-to-any traffic over changing links is hard for SDN-WISE whatever the
 control plane, hence the low delivery for all of them. Placement,
 synchronisation and failover policies can be compared the same way
-([control-plane proposals](proposals.md#control-plane-proposals)).
+([control-plane proposals](proposals.md#control-plane-proposals)). A
+supervisor agent above the controllers can take over the sinks of a
+controller that is down, among other policies; its results on this scenario
+are in [Agents above the controllers](agents.md#results).
 
 ## Time-varying links and mobility
 

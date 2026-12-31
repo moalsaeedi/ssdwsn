@@ -63,7 +63,7 @@ def get_controller(name):
 # --------------------------------------------------------------------------
 class NodeView:
     __slots__ = ("idx", "addr", "hops", "energy_j", "initial_energy_j", "pos", "last_report",
-                 "is_sink", "reports", "report_interval", "origin")
+                 "is_sink", "reports", "report_interval", "origin", "joined")
 
     def __init__(self, idx, addr, is_sink=False, origin=0):
         self.idx = idx
@@ -78,6 +78,8 @@ class NodeView:
         self.report_interval = None
         #: control domain whose sinks delivered the latest report (see ControlPlaneConfig)
         self.origin = origin
+        #: when the node's reports started to reach this controller (None: they do not)
+        self.joined = None
 
     @property
     def energy_fraction(self):
@@ -177,6 +179,8 @@ class NetworkView:
                 nv.initial_energy_j = nv.energy_j
         pos = rp.getPosition()
         nv.pos = (pos[0], pos[1])
+        if nv.joined is None or nv.origin != self.domain:
+            nv.joined = self.now
         nv.origin = self.domain
         heard = {}
         for ng in rp.getNeighbors():
@@ -206,6 +210,12 @@ class NetworkView:
             self.version += 1
         return changed
 
+    def own_nodes(self):
+        """This controller's region: the sensor nodes whose latest report reached it
+        (not those it only knows from peers or as someone's neighbour)."""
+        return [i for i, nv in self.nodes.items()
+                if not nv.is_sink and nv.origin == self.domain and nv.last_report is not None]
+
     # -- east-west exchange between control domains --------------------------------
     def export(self, since):
         """Entries for the nodes this domain heard directly with a report after ``since``."""
@@ -234,7 +244,7 @@ class NetworkView:
                 nv = self.nodes[i] = NodeView(i, self._net.addr_of(i))
             nv.hops, nv.energy_j, nv.initial_energy_j = e["hops"], e["energy_j"], e["initial_energy_j"]
             nv.pos, nv.last_report, nv.report_interval = e["pos"], e["last_report"], e["report_interval"]
-            nv.origin = e["origin"]
+            nv.origin, nv.joined = e["origin"], None
             self._set_heard(i, e["heard"])
             updated.append(i)
         return updated
@@ -440,6 +450,13 @@ class Controller:
     #: Set per run with controller_params, e.g. {"link-quality": {"repair_paths": true}}
     repair_paths = False
 
+    #: parameters a supervisor may change during a run: name -> bool, or (low, high) for numbers
+    TUNABLE = {"repair_paths": bool}
+    #: settings a supervisor may apply to every node of the controller's region
+    REGION_SETTINGS = ("report_interval", "beacon_interval", "aggregator")
+    #: seconds between the CONFIG packets of one region-wide setting (avoids a burst)
+    region_spacing = 0.05
+
     def __init__(self, **params):
         # a parameter must override a class attribute, so a misspelt name in
         # controller_params raises instead of silently running the default
@@ -456,6 +473,10 @@ class Controller:
         self.rng = None
         self._reassembly = {}
         self.requests_handled = 0
+        self.reports_received = 0
+        self.nodes_lost = 0
+        self.region_settings = {}   # prop -> value, set by a supervisor
+        self._region_applied = {}   # node -> {prop: value} sent to it
 
     # -- wiring (done by the Network) ---------------------------------------
     #: index of this controller's control domain (0 with a single controller)
@@ -484,6 +505,7 @@ class Controller:
             expected = max(base, nv.report_interval or base)
             if now - nv.last_report > self._view_timeout_reports * expected:
                 self.view.remove_node(idx)
+                self.nodes_lost += 1
                 self.on_node_lost(idx)
         self.sim.schedule(base, self._housekeeping)
 
@@ -525,6 +547,9 @@ class Controller:
         if idx is None:
             return
         self.view.update_from_report(idx, rp)
+        self.reports_received += 1
+        if self.region_settings:
+            self._apply_region(idx)
         self.on_report(idx)
         if self.repair_paths:
             self._repair_routes(idx)
@@ -565,6 +590,53 @@ class Controller:
         for k in sorted(parts):
             data += parts[k].getReqPayload()
         return DataPacket(data)
+
+    # -- policies set by a supervisor ------------------------------------------
+    def set_tunable(self, param, value):
+        """Change a TUNABLE parameter; returns None, or the reason it was refused."""
+        kind = self.TUNABLE.get(param)
+        if kind is None:
+            return "not a tunable parameter of %s (tunable: %s)" % (self.name, ", ".join(sorted(self.TUNABLE)) or "none")
+        if kind is bool:
+            if not isinstance(value, bool):
+                return "%s must be true or false" % param
+        else:
+            lo, hi = kind
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+                return "%s must be a number in [%g, %g]" % (param, lo, hi)
+        if getattr(self, param) == value:
+            return "no change"
+        setattr(self, param, value)
+        return None
+
+    def set_region(self, prop, value):
+        """Apply a setting to every node of this controller's region, now and to
+        nodes that report later. CONFIG packets are spaced by ``region_spacing``."""
+        if prop not in self.REGION_SETTINGS:
+            return "unknown region setting %r" % prop
+        if prop == "aggregator":
+            if not isinstance(value, bool):
+                return "aggregator must be true or false"
+        elif isinstance(value, bool) or not isinstance(value, (int, float)) or not (
+                ControllerAPI.MIN_PERIOD_S <= value <= ControllerAPI.MAX_PERIOD_S):
+            return "%s must be in [%g, %g] s" % (prop, ControllerAPI.MIN_PERIOD_S, ControllerAPI.MAX_PERIOD_S)
+        if self.region_settings.get(prop) == value:
+            return "no change"
+        self.region_settings[prop] = value
+        for k, node in enumerate(sorted(self.view.own_nodes())):
+            self.sim.schedule(k * self.region_spacing, self._apply_region, node)
+        return None
+
+    def _apply_region(self, node):
+        nv = self.view.node(node)
+        if nv is None or nv.is_sink or nv.origin != self.domain or nv.last_report is None:
+            return
+        done = self._region_applied.setdefault(node, {})
+        send = {"report_interval": self.api.set_report_interval, "beacon_interval": self.api.set_beacon_interval,
+                "aggregator": self.api.set_aggregator}
+        for prop, value in self.region_settings.items():
+            if done.get(prop) != value and send[prop](node, value):
+                done[prop] = value
 
     def connected_sinks(self):
         """The sinks this controller serves now (they change on failover)."""
@@ -633,6 +705,7 @@ class EnergyAwareController(Controller):
     """
 
     alpha = 2.0
+    TUNABLE = dict(Controller.TUNABLE, alpha=(0.0, 10.0))
 
     def link_cost(self, u, v):
         nv = self.view.node(v)
@@ -667,6 +740,7 @@ class AdaptiveReportController(LinkQualityController):
     control_interval = 30.0
     min_interval = 5.0
     max_interval = 60.0
+    TUNABLE = dict(Controller.TUNABLE, min_interval=(5.0, 65.0), max_interval=(5.0, 65.0))
 
     def on_start(self):
         self._changed = set()

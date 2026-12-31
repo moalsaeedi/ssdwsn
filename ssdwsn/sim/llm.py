@@ -249,14 +249,12 @@ def parse_actions(text):
 
 
 # --------------------------------------------------------------------------
-# the controller
+# model settings, cache and accounting (shared by the controller and the supervisor)
 # --------------------------------------------------------------------------
-@register_controller("llm")
-class LLMController(LinkQualityController):
-    """A language model tunes the network every control_interval; routes are minimum ETX (docs/llm.md)."""
+class LLMClient:
+    """Mixin: the model parameters, the response cache and ``_ask``. The class
+    using it defines ``action_schema()`` and a ``stats`` dict."""
 
-    # -- parameters (controller_params.llm) ----------------------------------
-    control_interval = 60.0
     #: "openai", "anthropic", "none", a registered backend name, or a function fn(system, user) -> str
     backend = "openai"
     url = None
@@ -269,8 +267,77 @@ class LLMController(LinkQualityController):
     timeout_s = 120.0
     #: openai backend: "json_schema" (constrained decoding), "json_object" or "none"
     response_format = "json_schema"
-    #: seconds between the decision and its first CONFIG packet, or "measured"
+    #: seconds between the decision and its first packet, or "measured"
     decision_delay = 2.0
+    #: folder of cached answers ("" or None: no cache)
+    cache_dir = "~/.cache/ssdwsn/llm"
+    #: only replay cached answers; a prompt that is not cached is an error
+    offline = False
+    #: "raise" stops the run when the model fails; "skip" keeps the settings and counts it
+    on_error = "raise"
+
+    CALL_STATS = ("calls", "cache_hits", "errors", "input_tokens", "output_tokens")
+
+    def _init_llm(self):
+        if self.decision_delay != "measured" and not (isinstance(self.decision_delay, (int, float))
+                                                      and self.decision_delay >= 0):
+            raise ValueError("llm: decision_delay must be >= 0 seconds or \"measured\"")
+        if self.on_error not in ("raise", "skip"):
+            raise ValueError("llm: on_error must be \"raise\" or \"skip\"")
+        if self.response_format not in ("json_schema", "json_object", "none"):
+            raise ValueError("llm: response_format must be json_schema, json_object or none")
+        if callable(self.backend):
+            self._backend = _FunctionBackend(self, self.backend)
+        elif self.backend in LLM_BACKENDS:
+            self._backend = LLM_BACKENDS[self.backend](self)
+        else:
+            raise KeyError("llm: unknown backend %r (available: %s)"
+                           % (self.backend, ", ".join(sorted(LLM_BACKENDS))))
+        use_cache = self.cache_dir and self._backend.cacheable
+        self._cache = ResponseCache(self.cache_dir) if use_cache else None
+        if self.offline and self._cache is None:
+            raise ValueError("llm: offline needs a cache_dir and a cacheable backend")
+
+    def _ask(self, system, user):
+        """The model's answer: ``(text, wall_s, cache_key, cached)``, or None after a
+        skipped error. Simulated time does not advance during the call."""
+        key = None
+        if self._cache is not None:
+            key = ResponseCache.key(self._backend.identity(), system, user)
+            hit = self._cache.get(key)
+            if hit is not None:
+                self.stats["cache_hits"] += 1
+                return hit["text"], hit.get("wall_s", 0.0), key, True
+            if self.offline:
+                raise LLMError("llm: answer %s is not cached and offline is set" % key[:12])
+        t0 = time.perf_counter()
+        try:
+            text, usage = self._backend.complete(system, user, self.action_schema())
+        except LLMError:
+            self.stats["errors"] += 1
+            if self.on_error == "raise":
+                raise
+            return None
+        wall_s = time.perf_counter() - t0
+        self.stats["calls"] += 1
+        self.stats["wall_s"] += wall_s
+        self.stats["input_tokens"] += int(usage.get("input_tokens") or 0)
+        self.stats["output_tokens"] += int(usage.get("output_tokens") or 0)
+        if self._cache is not None:
+            self._cache.put(key, {"text": text, "wall_s": round(wall_s, 3), "usage": usage,
+                                  "backend": self._backend.identity(), "system": system, "user": user})
+        return text, round(wall_s, 3), key, False
+
+
+# --------------------------------------------------------------------------
+# the controller
+# --------------------------------------------------------------------------
+@register_controller("llm")
+class LLMController(LLMClient, LinkQualityController):
+    """A language model tunes the network every control_interval; routes are minimum ETX (docs/llm.md)."""
+
+    # -- parameters (controller_params.llm; the model settings are in LLMClient) --
+    control_interval = 60.0
     max_actions = 8
     #: largest number of nodes listed in the prompt (the most troubled first)
     prompt_nodes = 40
@@ -282,12 +349,6 @@ class LLMController(LinkQualityController):
     min_beacon_interval = 5.0
     max_beacon_interval = 65.0
     max_node_cost = 10.0
-    #: folder of cached answers ("" or None: no cache)
-    cache_dir = "~/.cache/ssdwsn/llm"
-    #: only replay cached answers; a prompt that is not cached is an error
-    offline = False
-    #: "raise" stops the run when the model fails; "skip" keeps the settings and counts it
-    on_error = "raise"
 
     #: the actions a model may take: name -> help line for the prompt. A
     #: subclass adds one with an entry here and a method ``_act_<name>(action)``
@@ -309,29 +370,12 @@ class LLMController(LinkQualityController):
 
     def __init__(self, **params):
         super().__init__(**params)
-        if self.decision_delay != "measured" and not (isinstance(self.decision_delay, (int, float))
-                                                      and self.decision_delay >= 0):
-            raise ValueError("llm: decision_delay must be >= 0 seconds or \"measured\"")
-        if self.on_error not in ("raise", "skip"):
-            raise ValueError("llm: on_error must be \"raise\" or \"skip\"")
+        self._init_llm()
         for lo, hi in ((self.min_report_interval, self.max_report_interval),
                        (self.min_beacon_interval, self.max_beacon_interval)):
             if not ControllerAPI.MIN_PERIOD_S <= lo <= hi <= ControllerAPI.MAX_PERIOD_S:
                 raise ValueError("llm: interval limits must satisfy %g <= min <= max <= %g s"
                                  % (ControllerAPI.MIN_PERIOD_S, ControllerAPI.MAX_PERIOD_S))
-        if self.response_format not in ("json_schema", "json_object", "none"):
-            raise ValueError("llm: response_format must be json_schema, json_object or none")
-        if callable(self.backend):
-            self._backend = _FunctionBackend(self, self.backend)
-        elif self.backend in LLM_BACKENDS:
-            self._backend = LLM_BACKENDS[self.backend](self)
-        else:
-            raise KeyError("llm: unknown backend %r (available: %s)"
-                           % (self.backend, ", ".join(sorted(LLM_BACKENDS))))
-        use_cache = self.cache_dir and self._backend.cacheable
-        self._cache = ResponseCache(self.cache_dir) if use_cache else None
-        if self.offline and self._cache is None:
-            raise ValueError("llm: offline needs a cache_dir and a cacheable backend")
 
     # -- routing: minimum ETX, scaled by the model's node costs -------------------
     def on_start(self):
@@ -507,34 +551,6 @@ class LLMController(LinkQualityController):
             delay = wall_s
         self._pending = True
         self.sim.schedule(delay, self._apply, decision, actions)
-
-    def _ask(self, system, user):
-        key = None
-        if self._cache is not None:
-            key = ResponseCache.key(self._backend.identity(), system, user)
-            hit = self._cache.get(key)
-            if hit is not None:
-                self.stats["cache_hits"] += 1
-                return hit["text"], hit.get("wall_s", 0.0), key, True
-            if self.offline:
-                raise LLMError("llm: answer %s is not cached and offline is set" % key[:12])
-        t0 = time.perf_counter()
-        try:
-            text, usage = self._backend.complete(system, user, self.action_schema())
-        except LLMError:
-            self.stats["errors"] += 1
-            if self.on_error == "raise":
-                raise
-            return None
-        wall_s = time.perf_counter() - t0
-        self.stats["calls"] += 1
-        self.stats["wall_s"] += wall_s
-        self.stats["input_tokens"] += int(usage.get("input_tokens") or 0)
-        self.stats["output_tokens"] += int(usage.get("output_tokens") or 0)
-        if self._cache is not None:
-            self._cache.put(key, {"text": text, "wall_s": round(wall_s, 3), "usage": usage,
-                                  "backend": self._backend.identity(), "system": system, "user": user})
-        return text, round(wall_s, 3), key, False
 
     def _apply(self, decision, actions):
         self._pending = False

@@ -1,6 +1,7 @@
 """Assembles a complete simulated SD-WSN from a :class:`SimConfig` and runs it."""
 
 import time as _time
+from collections import Counter
 
 from ssdwsn.data.addr import Addr
 from ssdwsn.sim import topology as topo
@@ -30,7 +31,7 @@ class Network:
     node_class = SimNode
 
     def __init__(self, cfg=None, controller="shortest-path", seed=None, topology=None, node_class=None,
-                 trace=None):
+                 trace=None, supervisor=None):
         self.cfg = (cfg or SimConfig()).validate()
         self.seed = self.cfg.seed if seed is None else seed
         self.sim = Simulator(self.seed)
@@ -77,6 +78,7 @@ class Network:
             raise TypeError("controller must be a Controller instance, class or registered name")
         #: the controller of domain 0 (the only one, unless control_plane.domains says otherwise)
         self.controller = self.controllers[0]
+        self.supervisor = self._build_supervisor(supervisor)
         self.traffic = TrafficGenerator(self)
         self.dynamics = LinkDynamics(self)
         self.events = EventScheduler(self)
@@ -85,6 +87,8 @@ class Network:
             self.tracer = trace if isinstance(trace, Tracer) else Tracer(trace)
             self.tracer.bind(self.sim)
             self.metrics.tracer = self.tracer
+        #: data packets received by each sink (known to the operator, unlike the generated count)
+        self.sink_data = Counter()
         self.wall_time = None
         self._started = False
 
@@ -102,6 +106,21 @@ class Network:
             raise ValueError("control_plane.domains must put every sink %s in exactly one group, got %s"
                              % (self.sinks, spec))
         return groups
+
+    def _build_supervisor(self, sup):
+        """``supervisor``: a Supervisor, a registered name, a function obs -> actions,
+        or None for the scenario's control_plane.supervisor."""
+        from ssdwsn.sim.supervisor import FunctionSupervisor, Supervisor, get_supervisor
+        cp = self.cfg.control_plane
+        if sup is None:
+            sup = cp.supervisor
+        if sup is None or isinstance(sup, Supervisor):
+            return sup
+        if isinstance(sup, str):
+            return get_supervisor(sup)(**cp.supervisor_params)
+        if callable(sup):
+            return FunctionSupervisor(sup)
+        raise TypeError("supervisor must be a Supervisor, a registered name or a function")
 
     def _build_topology(self):
         t = self.cfg.topology
@@ -198,6 +217,21 @@ class Network:
         self.metrics.event("failover")
         if self.tracer is not None:
             self.tracer.write("failover", domain=domain, to=live[0], sinks=mine)
+
+    def assign_sink(self, sink, domain):
+        """Controller ``domain`` serves ``sink`` and its region from now on; None, or why not."""
+        if sink not in self.sink_domain:
+            return "not a sink"
+        if not self.domain_up[domain]:
+            return "controller %d is down" % domain
+        if self.sink_domain[sink] == domain and self.home_domain[sink] == domain:
+            return "no change"
+        self.sink_domain[sink] = self.home_domain[sink] = domain
+        self.domains = [[s for s in self.sinks if self.home_domain[s] == d] for d in range(len(self.controllers))]
+        self.metrics.event("sink_reassigned")
+        if self.tracer is not None:
+            self.tracer.write("sink_reassigned", sink=sink, to=domain)
+        return None
 
     def delegate(self, frm, to, node, prop, value):
         """Controller ``frm`` asks peer ``to`` to configure ``node``; False if it cannot."""
@@ -301,6 +335,8 @@ class Network:
         n = len(self.controllers)
         if n > 1 and self.cfg.control_plane.sync_interval > 0:
             self.sim.schedule(self.cfg.control_plane.sync_interval, self._sync_timer)
+        if self.supervisor is not None:
+            self.supervisor.attach(self)
         for n in self.nodes:
             n.start()
         self.traffic.start()
@@ -330,6 +366,9 @@ class Network:
         for c in self.controllers:
             for k, v in c.extra_metrics().items():
                 s[k] = s.get(k, 0) + v if isinstance(v, (int, float)) else v
+        if self.supervisor is not None:
+            s.update(self.supervisor.extra_metrics())
+            s["supervisor"] = self.supervisor.name
         if len(self.controllers) > 1:
             ev = self.metrics.events
             s["control_domains"] = len(self.controllers)
