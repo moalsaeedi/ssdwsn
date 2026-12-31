@@ -110,10 +110,30 @@ class Network:
         self.metrics.sample()
         self.sim.schedule(self.cfg.sample_interval, self._sample_timer)
 
+    def _install_static_routes(self):
+        """BFS from the sinks over links usable in both directions (mean power
+        above sensitivity and the parent-selection threshold)."""
+        from collections import deque
+        thr = max(self.cfg.protocol.rssi_threshold_dbm, self.cfg.radio.rx_sensitivity_dbm)
+        hops = {s: 0 for s in self.sinks}
+        q = deque(self.sinks)
+        while q:
+            u = q.popleft()
+            for v in sorted(self.links.audible(u)):
+                if v in hops or self.links.rx_power(u, v) < thr or self.links.rx_power(v, u) < thr:
+                    continue
+                nd = self.nodes[v]
+                nd.parent, nd.hops, nd.sink = u, hops[u] + 1, self.nodes[u].sink
+                nd.static_parent = True
+                hops[v] = hops[u] + 1
+                q.append(v)
+
     def start(self):
         if self._started:
             return
         self._started = True
+        if self.cfg.protocol.static_routes:
+            self._install_static_routes()
         self.controller.attach(self)
         for n in self.nodes:
             n.start()

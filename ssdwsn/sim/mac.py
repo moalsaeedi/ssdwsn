@@ -3,6 +3,7 @@
 from collections import deque
 
 from ssdwsn.sim.channel import BROADCAST, Frame
+from ssdwsn.sim.radio import airtime
 
 
 class Mac:
@@ -34,6 +35,7 @@ class Mac:
         self.last_seq_from = {}
         self.sending_ack = False
         self.max_queue_seen = 0
+        self.ifs_until = 0.0
 
     # ------------------------------------------------------------------
     def send(self, packet, dst, meta=None):
@@ -70,9 +72,21 @@ class Mac:
             self.current = None
             return
         self.current = self.queue.popleft()
-        self._start_csma()
+        wait = self.ifs_until - self.sim.now
+        if wait > 0:
+            self.state = "ifs"
+            self.sim.schedule(wait, self._start_csma)
+        else:
+            self._start_csma()
+
+    def _set_ifs(self, nbytes):
+        if self.cfg.use_ifs:
+            ifs = self.cfg.sifs_s if nbytes <= self.cfg.max_sifs_frame_bytes else self.cfg.lifs_s
+            self.ifs_until = max(self.ifs_until, self.sim.now + ifs)
 
     def _start_csma(self):
+        if not self.node.alive or self.current is None:
+            return
         self.nb = 0
         self.be = self.cfg.min_be
         self._backoff()
@@ -84,6 +98,11 @@ class Mac:
 
     def _cca_start(self):
         if not self.node.alive or self.state != "backoff":
+            return
+        wait = self.ifs_until - self.sim.now
+        if wait > 1e-12:
+            # still sending an ACK / inside the inter-frame spacing
+            self.sim.schedule(wait, self._cca_start)
             return
         self.state = "cca"
         self.sim.schedule(self.cfg.cca_duration_s, self._cca_end)
@@ -120,10 +139,12 @@ class Mac:
     def on_tx_end(self, frame):
         if frame.kind == "ack":
             self.sending_ack = False
+            self._set_ifs(frame.nbytes)
             return
         if not self.node.alive or frame is not self.current:
             return
         if frame.dst == BROADCAST or not self.cfg.use_acks:
+            self._set_ifs(frame.nbytes)
             self._finish(True, None)
             return
         self.state = "wait_ack"
@@ -134,10 +155,16 @@ class Mac:
             return
         frame.retries += 1
         self.stats.on_retransmission(frame)
+        self._set_ifs(frame.nbytes)
         if frame.retries > self.cfg.max_frame_retries:
             self._finish(False, "retries_exceeded")
             return
-        self._start_csma()
+        wait = self.ifs_until - self.sim.now
+        if wait > 0:
+            self.state = "ifs"
+            self.sim.schedule(wait, self._start_csma)
+        else:
+            self._start_csma()
 
     def _finish(self, ok, reason):
         frame = self.current
@@ -155,6 +182,7 @@ class Mac:
                     and frame.dst == self.idx and frame.seq == self.current.seq
                     and frame.src == self.current.dst):
                 self.ack_timer.cancel()
+                self._set_ifs(self.current.nbytes)
                 self._finish(True, None)
             return
         if frame.dst != BROADCAST and frame.dst != self.idx:
@@ -174,6 +202,10 @@ class Mac:
             return
         ack = Frame(self.idx, frame.src, "ack", None, self.radio.ack_bytes, frame.seq)
         self.sending_ack = True
+        if self.cfg.use_ifs:
+            # the MAC is busy until the ACK and its SIFS are over
+            self.ifs_until = max(self.ifs_until, self.sim.now + self.cfg.turnaround_s
+                                 + airtime(ack.nbytes, self.radio) + self.cfg.sifs_s)
         self.sim.schedule(self.cfg.turnaround_s, self._tx_ack, ack)
 
     def _tx_ack(self, ack):

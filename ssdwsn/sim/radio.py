@@ -59,7 +59,15 @@ def itu_indoor_loss(d, cfg):
     return 20.0 * math.log10(f_mhz) + n * math.log10(d) + cfg.itu_floor_loss_db * cfg.itu_floors - 28.0
 
 
+def unit_disk_loss(d, cfg):
+    """No loss within ``unit_disk_range_m``, no signal beyond (ns-3
+    RangePropagationLossModel). Used for cross-checks against idealised
+    models; in-range links are all equally strong."""
+    return 0.0 if d <= cfg.unit_disk_range_m else 1e9
+
+
 PATH_LOSS_MODELS = {
+    "unit_disk": unit_disk_loss,
     "friis": friis_loss,
     "log_distance": log_distance_loss,
     "log_normal_shadowing": log_distance_loss,  # + shadowing term
@@ -90,6 +98,8 @@ def uses_shadowing(name):
 
 def max_range(cfg):
     """Distance (m) where the mean received power equals the sensitivity."""
+    if PATH_LOSS_ALIASES.get(cfg.propagation, cfg.propagation) == "unit_disk":
+        return cfg.unit_disk_range_m
     fn = path_loss_fn(cfg.propagation)
     budget = cfg.tx_power_dbm + 2 * cfg.antenna_gain_dbi - cfg.rx_sensitivity_dbm
     lo, hi = 0.01, 1.0
@@ -133,6 +143,19 @@ def packet_error_rate(sinr_db, nbytes):
 
 
 _BER_CACHE = {}
+
+
+def ber(sinr_db):
+    """Cached O-QPSK bit error rate (SINR rounded to 0.01 dB)."""
+    if sinr_db > 12.0:
+        return 0.0
+    if sinr_db < -6.0:
+        return 0.5
+    key = round(sinr_db, 2)
+    b = _BER_CACHE.get(key)
+    if b is None:
+        b = _BER_CACHE[key] = oqpsk_ber(key)
+    return b
 
 
 def airtime(nbytes, cfg):

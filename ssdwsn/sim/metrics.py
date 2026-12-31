@@ -49,6 +49,8 @@ class Metrics:
         self._energy_at_warmup = None
         self._measuring = warmup <= 0
         self.payload_bits_delivered = 0
+        self.reports_generated = 0
+        self.report_delays = []       # s, reports delivered to a sink (not aggregated)
         self.hop_samples = []
 
     # ------------------------------------------------------------------
@@ -123,6 +125,14 @@ class Metrics:
 
     def on_control_drop(self, reason):
         self.ctrl_drop_reasons[reason] += 1
+
+    def on_report_generated(self):
+        if self.sim.now >= self.warmup:
+            self.reports_generated += 1
+
+    def on_report_delivered(self, delay):
+        if self.sim.now - delay >= self.warmup:
+            self.report_delays.append(delay)
 
     def on_death(self, idx):
         self.deaths[idx] = self.sim.now
@@ -206,6 +216,10 @@ class Metrics:
             "delay_p95_ms": percentile(delays, 0.95),
             "delay_p99_ms": percentile(delays, 0.99),
             "jitter_ms": jitter,
+            "reports_generated": self.reports_generated,
+            "report_pdr": (len(self.report_delays) / self.reports_generated) if self.reports_generated else float("nan"),
+            "report_delay_mean_ms": (1000.0 * sum(self.report_delays) / len(self.report_delays)) if self.report_delays else float("nan"),
+            "report_delay_p95_ms": 1000.0 * percentile(sorted(self.report_delays), 0.95),
             "hops_mean": sum(hops) / len(hops) if hops else float("nan"),
             "throughput_bps": self.payload_bits_delivered / window,
             "energy_total_j": total_e,

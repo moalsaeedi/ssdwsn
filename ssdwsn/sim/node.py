@@ -135,11 +135,22 @@ class SimNode:
     # life cycle
     # ------------------------------------------------------------------
     def start(self):
-        self.sim.schedule(self.rng.uniform(0, 0.5 if self.is_sink else self.beacon_interval),
-                          self._beacon_timer)
+        p = self.p
+        if p.timer_phase == "sync":
+            b0 = p.beacon_start if p.beacon_start is not None else 0.0
+            r0 = p.report_start if p.report_start is not None else self.beacon_interval
+        else:
+            if p.beacon_start is None:
+                b0 = self.rng.uniform(0, 0.5 if self.is_sink else self.beacon_interval)
+            else:
+                b0 = p.beacon_start + self.rng.uniform(0, self.beacon_interval)
+            if p.report_start is None:
+                r0 = self.rng.uniform(0.5, 1.0) * self.report_interval + self.beacon_interval
+            else:
+                r0 = p.report_start + self.rng.uniform(0, self.report_interval)
+        self.sim.schedule(b0, self._beacon_timer)
         if not self.is_sink:
-            self.sim.schedule(self.rng.uniform(0.5, 1.0) * self.report_interval + self.beacon_interval,
-                              self._report_timer)
+            self.sim.schedule(r0, self._report_timer)
         self.sim.schedule(self.beacon_interval, self._maintenance_timer)
 
     def _jitter(self, t):
@@ -179,19 +190,34 @@ class SimNode:
     def _beacon_timer(self):
         if not self.alive:
             return
+        fanout = self.p.beacon_mode == "fanout"
         if self.is_sink or self.parent is not None:
             sink_addr = self.net.addr_of(self.sink)
+        elif fanout:
+            # not yet attached: broadcast a hello so neighbours learn about us
+            sink_addr = Addr(ct.BROADCAST_ADDR)
+        else:
+            sink_addr = None
+        if sink_addr is not None:
             b = BeaconPacket(net=self.p.net_id, src=self.addr, dst=sink_addr, distance=min(self.hops, NO_ROUTE),
                              battery=self._energy_field(), pos=self._pos_field(), intfType=0,
                              sensorType=0, port=self.idx & 0xFFFF)
-            b.setNxh(Addr(ct.BROADCAST_ADDR))
             b.setTS(self.sim.now)
-            self._mac_send(b, BROADCAST, None)
+            targets = None
+            if fanout and self.parent is not None or fanout and self.is_sink:
+                targets = [k for k, n in self.neighbors.items() if n.hops >= self.hops or n.hops >= NO_ROUTE - 1]
+            if targets:
+                for k in targets:
+                    self._mac_send(BeaconPacket(bytearray(b.toByteArray())), k, None)
+            else:
+                b.setNxh(Addr(ct.BROADCAST_ADDR))
+                self._mac_send(b, BROADCAST, None)
         self.sim.schedule(self._jitter(self.beacon_interval), self._beacon_timer)
 
     def _report_timer(self):
         if not self.alive:
             return
+        self.metrics.on_report_generated()
         if self.parent is not None:
             rp = self.make_report()
             if self.is_aggregator:
@@ -307,6 +333,10 @@ class SimNode:
     #: set True in a subclass/instance to receive frames addressed to other
     #: nodes in on_overhear() (e.g. for passive link estimation proposals)
     overhears = False
+    #: False while the radio sleeps (duty-cycled MAC): no reception is possible
+    radio_on = True
+    #: True when the parent is fixed (protocol.static_routes)
+    static_parent = False
 
     def on_overhear(self, frame, rssi):
         pass
@@ -368,7 +398,7 @@ class SimNode:
         whose advertised distance grows to >= ours is dropped, which breaks
         transient routing loops instead of counting to infinity.
         """
-        if self.is_sink:
+        if self.is_sink or self.static_parent:
             return
         thr = self.p.rssi_threshold_dbm
         limit = self.hops if self.hops < NO_ROUTE else NO_ROUTE - 1
@@ -526,7 +556,10 @@ class SimNode:
     # -- control channel -----------------------------------------------------
     def _rx_upstream(self, data, ptype):
         if self.is_sink:
-            self.net.to_controller(Packet(bytearray(data)), self.idx)
+            pk = Packet(bytearray(data))
+            if ptype == ct.REPORT:
+                self.metrics.on_report_delivered(self.sim.now - pk.getTS())
+            self.net.to_controller(pk, self.idx)
             return
         if ptype == ct.REPORT and self.is_aggregator:
             self._aggregate(ReportPacket(bytearray(data)))
