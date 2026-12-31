@@ -34,10 +34,9 @@ import heapq
 import math
 
 from ssdwsn.data.addr import Addr
-from ssdwsn.openflow.entry import Entry
 from ssdwsn.openflow.packet import (AggrPacket, ConfigPacket, ConfigProperty, DataPacket,
                                     OpenPathPacket, ReportPacket, RequestPacket)
-from ssdwsn.sim.node import NO_ROUTE, byte_to_rssi, dst_rule, set_idle
+from ssdwsn.sim.node import NO_ROUTE, byte_to_rssi, dst_rule
 from ssdwsn.sim.radio import packet_error_rate
 from ssdwsn.util.constants import Constants as ct
 

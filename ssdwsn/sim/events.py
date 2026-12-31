@@ -25,6 +25,11 @@ a targeted attack or the worst-case failure) or ``region`` ``[x, y, radius]``
 ``stop_attack``        the nodes behave again
 =====================  ===================================================================
 
+``EventScheduler.log`` records what each event did: one dict per firing with
+``t``, ``action``, ``nodes`` (the nodes it acted on, empty for jammers, links
+and outages) and ``params`` (the event's other fields), and one with
+``"end": True`` when an event with a ``duration`` is undone.
+
 Example::
 
     "events": [
@@ -74,8 +79,9 @@ class EventScheduler:
     def __init__(self, network):
         self.net = network
         self.sim = network.sim
-        self.log = []                 # (time, action, details)
+        self.log = []                 # dicts: t, action, nodes, params (+ end)
         self._rng = None
+        self._selected = []
 
     def start(self):
         for ev in self.net.cfg.events or []:
@@ -109,17 +115,30 @@ class EventScheduler:
         k = min(int(ev["random"]), len(pool))
         return sorted(self.rng.sample(pool, k))
 
+    def _select(self, ev):
+        nodes = self.select(ev)
+        self._selected = list(nodes)
+        return nodes
+
     def _fire(self, ev):
         action = ev["action"]
+        self._selected = []
         undo = getattr(self, "_do_" + action)(ev)
-        self.log.append((self.sim.now, action, {k: v for k, v in ev.items() if k not in ("at", "action")}))
+        entry = {"t": self.sim.now, "action": action, "nodes": self._selected,
+                 "params": {k: v for k, v in ev.items() if k not in ("at", "action")}}
+        self.log.append(entry)
         self.net.metrics.event("scenario:" + action)
         if ev.get("duration") and undo is not None:
-            self.sim.schedule(float(ev["duration"]), undo)
+            def end():
+                undo()
+                self.log.append({"t": self.sim.now, "action": action, "nodes": entry["nodes"],
+                                 "params": entry["params"], "end": True})
+            self.sim.schedule(float(ev["duration"]), end)
 
     # -- actions -------------------------------------------------------
     def _do_fail(self, ev):
-        failed = [i for i in self.select(ev) if self.net.nodes[i].fail()]
+        failed = [i for i in self._select(ev) if self.net.nodes[i].fail()]
+        self._selected = failed
 
         def undo():
             for i in failed:
@@ -127,7 +146,7 @@ class EventScheduler:
         return undo
 
     def _do_recover(self, ev):
-        for i in self.select(ev):
+        for i in self._select(ev):
             self.net.nodes[i].recover()
 
     def _do_controller_outage(self, ev):
@@ -186,7 +205,7 @@ class EventScheduler:
     def _do_attack(self, ev):
         spec = {"type": ev["type"], "drop_probability": float(ev.get("drop_probability", 0.5)),
                 "control": bool(ev.get("control", False))}
-        nodes = self.select(ev)
+        nodes = self._select(ev)
         for i in nodes:
             self.net.nodes[i].attack = dict(spec)
 
@@ -196,5 +215,5 @@ class EventScheduler:
         return undo
 
     def _do_stop_attack(self, ev):
-        for i in self.select(ev):
+        for i in self._select(ev):
             self.net.nodes[i].attack = None

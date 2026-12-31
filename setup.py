@@ -10,6 +10,7 @@ setup(
     name='ssdwsn',
     version='0.2',
     packages=find_packages(exclude=('tests', 'examples')),
+    package_data={'ssdwsn.sim': ['replay_viewer.html']},
     url='https://github.com/moalsaeedi/ssdwsn',
     author='Mohd Alsaeedi',
     description='Scalable Software-Defined Wireless Sensor Networks: emulator and discrete-event simulator',
@@ -18,6 +19,7 @@ setup(
     extras_require={
         'emulator': emulator_requirements,
         'rl': ['numpy'],
+        'video': ['playwright'],
         'test': ['pytest'],
     },
     entry_points=dict(console_scripts=[

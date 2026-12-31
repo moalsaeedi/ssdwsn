@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ssdwsn.sim replay</title>
+<!-- Player for ssdwsn.sim.replay data. write_html() inlines the data below;
+     ?render=1&fps=30&seconds=60 switches to frame-by-frame rendering for render_video(). -->
+<style>
+  html, body { margin: 0; padding: 0; background: #0f1419; color: #e6edf3;
+               font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif; }
+  #wrap { display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+  #view { display: block; width: 100%; max-width: calc((100vh - 60px) * 16 / 9); height: auto; }
+  #bar { display: flex; gap: 12px; align-items: center; width: 100%; box-sizing: border-box;
+         max-width: calc((100vh - 60px) * 16 / 9); height: 60px; padding: 0 12px; font-size: 15px; }
+  #bar button, #bar select { background: #1f2a38; color: #e6edf3; border: 1px solid #3a4a5c;
+         border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  #bar button:hover, #bar select:hover { border-color: #5ab4ff; }
+  #bar button:focus-visible, #bar select:focus-visible, #seek:focus-visible { outline: 2px solid #5ab4ff; outline-offset: 2px; }
+  #seek { flex: 1; accent-color: #3fd47f; }
+  #clock { font-family: "DejaVu Sans Mono", "Liberation Mono", monospace; min-width: 170px; text-align: right; }
+  body.render #bar { display: none; }
+  body.render #view { width: 1920px; height: 1080px; max-width: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="view" width="1920" height="1080" aria-label="network replay"></canvas>
+  <div id="bar">
+    <button id="play" type="button" title="play or pause (space)">Pause</button>
+    <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="simulated time">
+    <span id="clock">0.0 s</span>
+    <label>speed <select id="speed" aria-label="playback speed"></select></label>
+    <button id="results" type="button" title="result card (r)">Results</button>
+  </div>
+</div>
+<script>/*REPLAY_DATA*/</script>
+<script>
+"use strict";
+(function () {
+  const R = window.REPLAY;
+  const Q = new URLSearchParams(location.search);
+  const RENDER = Q.get("render") === "1";
+  if (RENDER) document.body.classList.add("render");
+  const cv = document.getElementById("view");
+  const g = cv.getContext("2d");
+  const W = 1920, H = 1080;
+  const FONT = '"DejaVu Sans", "Liberation Sans", Arial, sans-serif';
+  const MONO = '"DejaVu Sans Mono", "Liberation Mono", monospace';
+  const C = {
+    bg: "#0f1419", panel: "#161d26", well: "#0f1419", grid: "#243040", text: "#e6edf3", dim: "#8b98a5",
+    faint: "#4a5a6b", node: "#4c8dff", sink: "#f2c14e", failed: "#3a4552", dead: "#262e38",
+    attacker: "#ff5c5c", data: "#3fd47f", beacon: "#5ab4ff", report: "#ffa94d", request: "#c38bff",
+    ctrl: "#ff6fd8", crash: "#9aa7b4", outage: "#f5c542", jam: "#ff7a45", link: "#b78cff",
+    loss: "#ff9b3d", warn: "#ffcf5c",
+  };
+  const TYPE_COLORS = { data: C.data, beacon: C.beacon, report: C.report, request: C.request,
+    response: C.ctrl, open_path: C.ctrl, config: C.ctrl, reg_proxy: C.dim, aggr: C.report };
+  const KIND_COLORS = { boot: C.beacon, warmup: C.data, fail: C.crash, recover: C.crash, outage: C.outage,
+    jammer: C.jam, link: C.link, attack: C.attacker, death: C.faint, controller: C.outage, crash: C.crash };
+  const typeColor = R.types.map(n => TYPE_COLORS[n] || C.dim);
+  const END = Math.max(1e-9, R.sim_time), WARM = R.warmup || 0;
+  const N = R.positions.length;
+  const SINKS = new Set(R.sinks);
+
+  // ------------------------------------------------------------------ indexing
+  const lbT = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m][0] < t) lo = m + 1; else hi = m; } return lo; };
+  const lbN = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < t) lo = m + 1; else hi = m; } return lo; };
+  const genT = R.gen.map(a => a[0]);
+  const dlvCount = [0], dlvDelay = [0];
+  for (const d of R.dlv) {
+    const counted = d[0] - d[1] / 1000 >= WARM;
+    dlvCount.push(dlvCount[dlvCount.length - 1] + (counted ? 1 : 0));
+    dlvDelay.push(dlvDelay[dlvDelay.length - 1] + (counted ? d[1] : 0));
+  }
+  const dropsByReason = {};
+  for (const [t, reason] of R.drops) (dropsByReason[reason] = dropsByReason[reason] || []).push(t);
+  const BIN = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800, 3600].find(b => b >= END / 120) || 3600;
+  const NB = Math.max(1, Math.ceil(END / BIN));
+  const genBin = new Array(NB).fill(0), dlvBin = new Array(NB).fill(0), txBin = new Array(NB).fill(0);
+  const bin = t => Math.min(NB - 1, Math.max(0, Math.floor(t / BIN)));
+  for (const t of genT) genBin[bin(t)]++;
+  for (const d of R.dlv) dlvBin[bin(d[0] - d[1] / 1000)]++;
+  for (const a of R.tx) txBin[bin(a[0])]++;
+  const txMax = Math.max(1, ...txBin) / BIN;
+
+  function stateAt(t) {
+    const st = new Array(N).fill(0), atk = new Array(N).fill(null);
+    for (const [tt, i, s] of R.states) { if (tt > t) break; st[i] = s; }
+    for (const [tt, i, a] of R.attacks) { if (tt > t) break; atk[i] = a; }
+    let up = true;
+    for (const [tt, u] of R.controller_up) { if (tt > t) break; up = u; }
+    return { st, atk, up };
+  }
+  function positionsAt(t) {
+    const P = R.positions.map(p => p.slice());
+    if (!R.mobile.length || !R.moves.length) return P;
+    const k = lbT(R.moves, t);
+    const a = R.moves[Math.max(0, k - 1)], b = R.moves[Math.min(R.moves.length - 1, k)];
+    const f = b[0] > a[0] ? Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))) : 0;
+    R.mobile.forEach((i, j) => {
+      P[i] = [a[j + 1][0] + (b[j + 1][0] - a[j + 1][0]) * f, a[j + 1][1] + (b[j + 1][1] - a[j + 1][1]) * f];
+    });
+    return P;
+  }
+  const jammerOn = (j, t) => t >= j.at && t < j.end && (!j.period || ((t - j.at) % j.period) < j.on_time);
+
+  // ------------------------------------------------------------------ geometry
+  const MAP = { x: 30, y: 128, w: 1080, h: 922 };
+  const PANEL = { x: 1140, y: 128, w: 750, h: 922 };
+  const FIT = { x: MAP.x + 60, y: MAP.y + 96, w: MAP.w - 120, h: MAP.h - 96 - 76 };
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const grow = (x, y) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); };
+  R.positions.forEach(p => grow(p[0], p[1]));
+  for (const m of R.moves) for (let j = 1; j < m.length; j++) grow(m[j][0], m[j][1]);
+  if (maxX - minX < 1) { minX -= 1; maxX += 1; }
+  if (maxY - minY < 1) { minY -= 1; maxY += 1; }
+  const SC = Math.min(FIT.w / (maxX - minX), FIT.h / (maxY - minY));
+  const OX = FIT.x + (FIT.w - SC * (maxX - minX)) / 2, OY = FIT.y + (FIT.h - SC * (maxY - minY)) / 2;
+  const px = p => [OX + (p[0] - minX) * SC, OY + (p[1] - minY) * SC];
+  const nn = [];
+  if (N > 1) {
+    const B = R.positions.map(px);
+    for (let i = 0; i < N; i++) {
+      let best = Infinity;
+      for (let j = 0; j < N; j++) if (j !== i) best = Math.min(best, Math.hypot(B[i][0] - B[j][0], B[i][1] - B[j][1]));
+      nn.push(best);
+    }
+    nn.sort((a, b) => a - b);
+  }
+  const NR = Math.max(3, Math.min(12, 0.3 * (nn.length ? nn[nn.length >> 1] : 40)));
+  const LABELS = NR >= 9 && N <= 200;
+
+  // ------------------------------------------------------------------ drawing helpers
+  function text(s, x, y, size, col, o = {}) {
+    g.font = (o.bold ? "bold " : "") + size + "px " + (o.mono ? MONO : FONT);
+    g.fillStyle = col; g.textAlign = o.align || "left"; g.textBaseline = o.base || "alphabetic";
+    g.fillText(s, x, y);
+  }
+  function fit(s, maxW, size, o = {}) {
+    g.font = (o.bold ? "bold " : "") + size + "px " + (o.mono ? MONO : FONT);
+    if (g.measureText(s).width <= maxW) return s;
+    while (s.length > 1 && g.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+    return s + "…";
+  }
+  function wrap(s, maxW, size) {
+    g.font = size + "px " + FONT;
+    const out = []; let cur = "";
+    for (const w of String(s || "").split(/\s+/)) {
+      if (!w) continue;
+      const nxt = cur ? cur + " " + w : w;
+      if (g.measureText(nxt).width > maxW && cur) { out.push(cur); cur = w; } else cur = nxt;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  function rrect(x, y, w, h, r, fill, stroke) {
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke(); }
+  }
+  function star(x, y, r, col, points = 5) {
+    g.fillStyle = col; g.beginPath();
+    for (let k = 0; k < 2 * points; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / points, rr = k % 2 ? r * 0.45 : r;
+      g.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+    }
+    g.closePath(); g.fill();
+  }
+  function arrow(a, b, col, alpha, width) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (L < 2 * NR + 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.max(5, NR * 0.75);
+    const sx = a[0] + ux * (NR + 1), sy = a[1] + uy * (NR + 1), ex = b[0] - ux * (NR + 2), ey = b[1] - uy * (NR + 2);
+    g.globalAlpha = alpha; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = width;
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex - ux * hs * 0.6, ey - uy * hs * 0.6); g.stroke();
+    g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - ux * hs - uy * hs * 0.55, ey - uy * hs + ux * hs * 0.55);
+    g.lineTo(ex - ux * hs + uy * hs * 0.55, ey - uy * hs - ux * hs * 0.55); g.closePath(); g.fill();
+    g.globalAlpha = 1;
+  }
+  const fmtSpeed = v => "×" + (v >= 10 ? Math.round(v) : +v.toFixed(1));
+  const ctrlLabel = R.controller + (R.controller_params && R.controller_params.repair_paths ? " + repair" : "");
+
+  // ------------------------------------------------------------------ scene
+  function drawHeader(t, speed) {
+    g.fillStyle = C.panel; g.fillRect(0, 0, W, 104);
+    text("ssdwsn.sim  ·  trace replay  ·  " + R.scenario, 30, 48, 32, C.text, { bold: true });
+    const meta = "controller " + ctrlLabel + "  ·  seed " + R.seed + "  ·  " + N + " nodes, " + R.sinks.length +
+      (R.sinks.length === 1 ? " sink" : " sinks") + "  ·  " + R.mac + "  ·  SDN-WISE data plane";
+    text(fit(meta, 1460, 19), 30, 84, 19, C.dim);
+    text("t = " + t.toFixed(1).padStart(6, " ") + " s", W - 30, 50, 36, C.text, { align: "right", mono: true, bold: true });
+    text("of " + END + " s simulated  ·  " + fmtSpeed(speed), W - 30, 84, 17, C.dim, { align: "right" });
+  }
+
+  function drawMap(t, speed) {
+    rrect(MAP.x, MAP.y, MAP.w, MAP.h, 14, C.panel);
+    const S = stateAt(t), P = positionsAt(t).map(px);
+    // controller and its links to the sinks
+    const cx = MAP.x + MAP.w / 2, cy = MAP.y + 40;
+    for (const s of R.sinks) {
+      g.setLineDash(S.up ? [] : [8, 8]); g.strokeStyle = S.up ? C.faint : C.outage; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(cx, cy + 20); g.lineTo(P[s][0], P[s][1] - NR * 1.7); g.stroke();
+    }
+    g.setLineDash([]);
+    rrect(cx - 120, cy - 20, 240, 40, 8, S.up ? "#1f2a38" : "#3a3115", S.up ? C.faint : C.outage);
+    text(S.up ? "SDN controller" : "CONTROLLER DOWN", cx, cy + 7, 19, S.up ? C.text : C.outage, { align: "center", bold: true });
+
+    // overlays
+    for (const [a, e, x, y, r] of R.overlays.regions) {
+      if (t < a || t >= e) continue;
+      const [qx, qy] = px([x, y]);
+      g.setLineDash([10, 8]); g.strokeStyle = C.crash; g.lineWidth = 2;
+      g.beginPath(); g.arc(qx, qy, r * SC + NR, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]);
+      text("crash region", qx, qy - r * SC - NR - 10, 16, C.crash, { align: "center", bold: true });
+    }
+    for (const j of R.overlays.jammers) {
+      if (t < j.at || t >= j.end) continue;
+      const [qx, qy] = px([j.x, j.y]), on = jammerOn(j, t), rad = Math.min(900, Math.max(40, j.radius * SC));
+      if (on) {
+        const gr = g.createRadialGradient(qx, qy, 4, qx, qy, rad);
+        gr.addColorStop(0, "rgba(255,90,60,0.42)"); gr.addColorStop(1, "rgba(255,90,60,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(qx, qy, rad, 0, 2 * Math.PI); g.fill();
+      }
+      star(qx, qy, 18, on ? C.jam : "#6b3524", 6);
+      text("jammer", qx, qy + 36, 15, C.jam, { align: "center", bold: true });
+    }
+    for (const [a, e, i, j, db] of R.overlays.links) {
+      if (t < a || t >= e) continue;
+      g.setLineDash([6, 6]); g.strokeStyle = C.link; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(P[i][0], P[i][1]); g.lineTo(P[j][0], P[j][1]); g.stroke(); g.setLineDash([]);
+      text("−" + db + " dB", (P[i][0] + P[j][0]) / 2, (P[i][1] + P[j][1]) / 2 - 8, 14, C.link, { align: "center", bold: true });
+    }
+
+    // frames on the air
+    const FADE = Math.max(0.9, speed * 0.12);
+    const wid = Math.max(1.2, NR / 5);
+    for (let k = lbT(R.tx, t - FADE), k1 = lbT(R.tx, t); k < k1; k++) {
+      const [tt, s, d, ty] = R.tx[k];
+      const age = (t - tt) / FADE, a = Math.max(0, 1 - age), col = typeColor[ty];
+      if (s < 0 || s >= N) continue;
+      if (d < 0 || d >= N) {
+        g.globalAlpha = 0.5 * a; g.strokeStyle = col; g.lineWidth = Math.max(1, wid * 0.8);
+        g.beginPath(); g.arc(P[s][0], P[s][1], NR + 2 + age * NR * 4, 0, 2 * Math.PI); g.stroke(); g.globalAlpha = 1;
+      } else {
+        arrow(P[s], P[d], col, 0.25 + 0.75 * a, R.types[ty] === "data" ? wid * 1.3 : wid);
+      }
+    }
+    // packet losses
+    const LF = Math.max(0.6, speed * 0.08);
+    for (let k = lbT(R.drops, t - LF), k1 = lbT(R.drops, t); k < k1; k++) {
+      const [tt, reason, i] = R.drops[k];
+      if (i < 0 || i >= N) continue;
+      g.globalAlpha = 1 - (t - tt) / LF; g.strokeStyle = reason === "attack" ? C.attacker : C.loss; g.lineWidth = 3;
+      g.beginPath(); g.arc(P[i][0], P[i][1], NR * 1.7, 0, 2 * Math.PI); g.stroke(); g.globalAlpha = 1;
+    }
+
+    // nodes
+    const mobile = new Set(R.mobile);
+    for (let i = 0; i < N; i++) {
+      const [x, y] = P[i], st = S.st[i], atk = S.atk[i];
+      if (SINKS.has(i)) {
+        star(x, y, NR * 1.7, st === 0 ? C.sink : C.failed);
+        text("sink", x, y + NR * 1.7 + 16, 15, C.sink, { align: "center", bold: true });
+        continue;
+      }
+      if (st === 1) {
+        g.fillStyle = C.failed; g.beginPath(); g.arc(x, y, NR, 0, 2 * Math.PI); g.fill();
+        const k = NR * 0.5; g.strokeStyle = "#c9d1d9"; g.lineWidth = Math.max(1.5, NR / 5);
+        g.beginPath(); g.moveTo(x - k, y - k); g.lineTo(x + k, y + k); g.moveTo(x + k, y - k); g.lineTo(x - k, y + k); g.stroke();
+        continue;
+      }
+      if (st === 2) {
+        g.fillStyle = C.dead; g.strokeStyle = C.faint; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(x, y, NR, 0, 2 * Math.PI); g.fill(); g.stroke();
+        continue;
+      }
+      g.fillStyle = atk ? C.attacker : C.node;
+      g.beginPath(); g.arc(x, y, NR, 0, 2 * Math.PI); g.fill();
+      if (mobile.has(i)) { g.strokeStyle = C.text; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, NR + 3, 0, 2 * Math.PI); g.stroke(); }
+      if (LABELS) text(String(i), x, y + 1, Math.round(NR * 0.95), "#0f1419", { align: "center", base: "middle", bold: true });
+      if (atk) text(atk === "selective_forwarding" ? "selective fwd" : atk, x, y - NR - 7, 13, C.attacker, { align: "center", bold: true });
+    }
+
+    // banner or legend
+    if (!S.up) {
+      rrect(MAP.x + MAP.w / 2 - 330, MAP.y + MAP.h - 64, 660, 44, 10, "rgba(70,56,16,0.94)", C.outage);
+      text("controller unreachable: nodes keep forwarding on the rules they already have", MAP.x + MAP.w / 2,
+        MAP.y + MAP.h - 36, 17, "#fff1c9", { align: "center" });
+      return;
+    }
+    const items = [];
+    const seen = new Set();
+    R.types.forEach((n, k) => {
+      const lab = { data: "data", beacon: "beacon", report: "report", request: "request" }[n] || "rule setup";
+      if (!seen.has(lab)) { seen.add(lab); items.push([lab, typeColor[k]]); }
+    });
+    items.push(["packet lost", C.loss]);
+    let lx = MAP.x + 24; const ly = MAP.y + MAP.h - 24;
+    for (const [name, col] of items) {
+      g.fillStyle = col; g.fillRect(lx, ly - 9, 18, 5);
+      text(name, lx + 24, ly - 2, 15, C.dim); lx += 24 + g.measureText(name).width + 22;
+    }
+    text("arrows: unicast  ·  rings: broadcast", MAP.x + MAP.w - 24, ly - 2, 15, C.faint, { align: "right" });
+  }
+
+  // timeline lanes
+  const LANES = [];
+  const SPANS = R.spans.slice().sort((a, b) => a[0] - b[0]).map(s => {
+    let lane = LANES.findIndex(e => e <= s[0]);
+    if (lane < 0) { lane = LANES.length; LANES.push(0); }
+    LANES[lane] = Math.max(s[1], s[0] + END * 0.06);
+    return { s: s[0], e: s[1], kind: s[2], label: s[3], lane };
+  });
+  const NLANES = Math.max(1, Math.min(4, LANES.length));
+
+  function drawPanel(t) {
+    const X = PANEL.x, Y = PANEL.y, Wp = PANEL.w, x0 = X + 24, w0 = Wp - 48;
+    rrect(X, Y, Wp, PANEL.h, 14, C.panel);
+    // timeline
+    text("scenario timeline", x0, Y + 34, 17, C.dim, { bold: true });
+    const ty = Y + 48, lh = 24, th = NLANES * lh + 8;
+    rrect(x0, ty, w0, th, 6, C.well);
+    const sx = v => x0 + Math.min(1, Math.max(0, v / END)) * w0;
+    if (WARM > 0) { g.fillStyle = "rgba(139,152,165,0.18)"; g.fillRect(sx(0), ty, sx(WARM) - sx(0), th); text("warm-up", sx(0) + 5, ty + 20, 12, C.dim); }
+    for (const sp of SPANS) {
+      if (sp.lane >= NLANES) continue;
+      const yy = ty + 4 + sp.lane * lh, col = KIND_COLORS[sp.kind] || C.dim;
+      const ww = Math.max(4, sx(sp.e) - sx(sp.s));
+      g.fillStyle = col; g.fillRect(sx(sp.s), yy, ww, lh - 4);
+      if (ww > 22) text(fit(sp.label, ww - 8, 12, { bold: true }), sx(sp.s) + 4, yy + 15, 12, "#0f1419", { bold: true });
+    }
+    g.fillStyle = C.text; g.fillRect(sx(t) - 1.5, ty - 6, 3, th + 12);
+    const step = [10, 20, 50, 100, 200, 300, 600, 1200, 1800, 3600, 7200, 14400].find(s => END / s <= 8) || 14400;
+    for (let v = 0; v <= END + 1e-9; v += step) text(String(v), sx(v), ty + th + 18, 12, C.faint, { align: "center" });
+
+    // counters
+    const cy = ty + th + 40;
+    const measuring = t >= WARM;
+    const gen = Math.max(0, lbN(genT, t) - lbN(genT, WARM));
+    const k = lbT(R.dlv, t), dl = dlvCount[k], delay = dl ? dlvDelay[k] / dl : NaN;
+    const pdr = gen ? Math.min(1, dl / gen) : NaN;
+    const boxes = [["generated", measuring ? String(gen) : "–", C.text], ["delivered", measuring ? String(dl) : "–", C.data],
+      ["PDR", measuring && gen ? pdr.toFixed(3) : "–", pdr < 0.9 ? C.warn : C.data],
+      ["mean delay", measuring && dl ? (delay < 1000 ? delay.toFixed(0) + " ms" : (delay / 1000).toFixed(1) + " s") : "–", C.text]];
+    const bw = (w0 - 3 * 12) / 4;
+    boxes.forEach(([lab, val, col], i) => {
+      const bx = x0 + i * (bw + 12);
+      rrect(bx, cy, bw, 88, 10, C.well);
+      text(lab, bx + 14, cy + 27, 15, C.dim);
+      text(fit(val, bw - 24, 30, { bold: true, mono: true }), bx + 14, cy + 70, 30, col, { bold: true, mono: true });
+    });
+    if (!measuring) text("counting starts after the warm-up (" + WARM + " s)", x0, cy + 110, 14, C.faint);
+
+    // PDR per window
+    const chY = cy + 140, chH = 170;
+    text("delivery ratio per " + BIN + " s window (by generation time)", x0, chY - 10, 15, C.dim);
+    rrect(x0, chY, w0, chH, 8, C.well);
+    const cxp = v => x0 + v / END * w0, cyp = p => chY + chH - 12 - p * (chH - 24);
+    for (const sp of SPANS) {
+      if (sp.e <= sp.s) continue;
+      g.fillStyle = (KIND_COLORS[sp.kind] || C.dim) + "22"; g.fillRect(cxp(sp.s), chY, cxp(sp.e) - cxp(sp.s), chH);
+    }
+    g.strokeStyle = C.grid; g.lineWidth = 1;
+    for (const p of [0, 0.5, 1]) { g.beginPath(); g.moveTo(x0, cyp(p)); g.lineTo(x0 + w0, cyp(p)); g.stroke(); text(p.toFixed(1), x0 + 6, cyp(p) - 4, 11, C.faint); }
+    g.strokeStyle = C.data; g.lineWidth = 2.5; g.beginPath();
+    let on = false;
+    for (let b = Math.floor(WARM / BIN); b < NB; b++) {
+      if ((b + 1) * BIN > t) break;
+      if (!genBin[b]) { on = false; continue; }
+      const x = cxp((b + 0.5) * BIN), y = cyp(Math.min(1, dlvBin[b] / genBin[b]));
+      if (on) g.lineTo(x, y); else { g.moveTo(x, y); on = true; }
+    }
+    g.stroke();
+
+    // frames per second
+    const fY = chY + chH + 40, fH = 96;
+    text("frames on the air per second (ACKs excluded)", x0, fY - 10, 15, C.dim);
+    rrect(x0, fY, w0, fH, 8, C.well);
+    g.fillStyle = "#3b6fd1";
+    for (let b = 0; b < NB; b++) {
+      if ((b + 1) * BIN > t) break;
+      const h = txBin[b] / BIN / txMax * (fH - 18);
+      g.fillRect(cxp(b * BIN) + 0.5, fY + fH - 6 - h, Math.max(1, w0 / NB - 1.5), h);
+    }
+    text(txMax.toFixed(0) + "/s", x0 + w0 - 8, fY + 17, 11, C.faint, { align: "right" });
+
+    // losses
+    const dY = fY + fH + 36;
+    text("data packets dropped since the warm-up, by cause", x0, dY, 15, C.dim);
+    const reasons = [];
+    for (const [r, arr] of Object.entries(dropsByReason)) {
+      const n = lbN(arr, t) - lbN(arr, WARM);
+      if (n > 0) reasons.push([r, n]);
+    }
+    reasons.sort((a, b) => b[1] - a[1]);
+    if (!reasons.length) text(measuring ? "none so far" : "–", x0, dY + 28, 16, C.faint);
+    reasons.slice(0, 6).forEach(([r, n], i) => {
+      const bx = x0 + (i % 2) * (w0 / 2 + 10), by = dY + 28 + Math.floor(i / 2) * 26;
+      text(fit(r.replace(/_/g, " "), w0 / 2 - 90, 16), bx, by, 16, r === "attack" ? C.attacker : C.text);
+      text(String(n), bx + w0 / 2 - 30, by, 16, C.text, { align: "right", mono: true, bold: true });
+    });
+
+    // event log
+    const eY = dY + 28 + 3 * 26 + 14;
+    text("event log", x0, eY, 15, C.dim);
+    const shown = R.log.filter(e => e[0] <= t).slice(-5);
+    shown.forEach(([tt, kind, msg], i) => {
+      const by = eY + 28 + i * 27;
+      g.fillStyle = KIND_COLORS[kind] || C.dim; g.fillRect(x0, by - 14, 6, 19);
+      text(String(Math.round(tt)).padStart(5, " ") + " s", x0 + 12, by, 15, C.dim, { mono: true });
+      text(fit(msg, w0 - 100, 15), x0 + 92, by, 15, C.text);
+    });
+  }
+
+  function drawScene(t, speed) {
+    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    drawHeader(t, speed); drawMap(t, speed); drawPanel(t);
+  }
+
+  // ------------------------------------------------------------------ cards
+  const NAMES = { pdr: "data PDR", report_pdr: "report PDR", delay_mean_ms: "mean delay (ms)", delay_p95_ms: "95th pct delay (ms)",
+    energy_mean_j: "energy / node (J)", energy_comm_mean_j: "communication energy / node (J)", control_frames: "control frames",
+    collisions: "collisions", generated: "packets generated", delivered: "packets delivered", radio_duty_cycle: "radio duty cycle" };
+  function fmt(v, m) {
+    if (v === null || v === undefined || Number.isNaN(v)) return "–";
+    if (["control_frames", "collisions", "generated", "delivered"].includes(m)) return Math.round(v).toString();
+    if (m.endsWith("_ms")) return v.toFixed(1);
+    if (m === "radio_duty_cycle") return (100 * v).toFixed(2) + " %";
+    return v.toFixed(3);
+  }
+
+  function drawIntro(a) {
+    g.fillStyle = C.bg; g.fillRect(0, 0, W, H); g.globalAlpha = a;
+    text("ssdwsn.sim", W / 2, 230, 70, C.text, { align: "center", bold: true });
+    text("discrete-event SD-WSN simulator  ·  trace replay", W / 2, 292, 28, C.dim, { align: "center" });
+    text("scenario " + R.scenario, W / 2, 390, 40, C.text, { align: "center", bold: true });
+    const lines = wrap(R.description || "", 1300, 25).slice(0, 4);
+    lines.forEach((l, i) => text(l, W / 2, 450 + i * 37, 25, C.text, { align: "center" }));
+    let y = 470 + lines.length * 37;
+    if (R.command) {
+      const cmd = fit("$ " + R.command, 1240, 21, { mono: true });
+      rrect(W / 2 - 650, y, 1300, 62, 10, C.panel, C.grid);
+      text(cmd, W / 2 - 620, y + 39, 21, C.data, { mono: true });
+      y += 62;
+    }
+    text("controller " + ctrlLabel + "  ·  seed " + R.seed + "  ·  " + END + " s simulated  ·  " + N + " nodes", W / 2, y + 70, 22, C.dim, { align: "center" });
+    text("every frame, delivery and loss on the next screens comes from the simulator's packet trace", W / 2, y + 108, 19, C.faint, { align: "center" });
+    g.globalAlpha = 1;
+  }
+
+  function drawResults(a) {
+    g.fillStyle = C.bg; g.globalAlpha = 0.97 * a; g.fillRect(0, 0, W, H); g.globalAlpha = a;
+    const E = R.experiment;
+    if (!E) {
+      text("run summary", W / 2, 170, 52, C.text, { align: "center", bold: true });
+      text(R.scenario + "  ·  " + ctrlLabel + "  ·  seed " + R.seed, W / 2, 224, 24, C.dim, { align: "center" });
+      const keys = Object.keys(R.summary);
+      keys.forEach((m, i) => {
+        const col = i % 2, row = Math.floor(i / 2), x = W / 2 - 640 + col * 660, y = 300 + row * 78;
+        rrect(x, y, 620, 64, 8, row % 2 ? "#141a22" : "#18202a");
+        text(NAMES[m] || m, x + 24, y + 41, 24, C.text);
+        text(fmt(R.summary[m], m), x + 596, y + 41, 26, C.text, { align: "right", mono: true, bold: true });
+      });
+      text("add --experiment to compare the scenario's controllers over its seeds", W / 2, 320 + Math.ceil(keys.length / 2) * 78 + 40, 20, C.faint, { align: "center" });
+      g.globalAlpha = 1; return;
+    }
+    const cs = E.controllers, base = cs[0];
+    text("experiment result", W / 2, 140, 52, C.text, { align: "center", bold: true });
+    text(cs.length + (cs.length === 1 ? " controller" : " controllers") + " × " + E.seeds.length + " seeds, common random numbers  ·  mean ± 95% CI",
+      W / 2, 192, 23, C.dim, { align: "center" });
+    const left = 140, labelW = 360, colW = Math.min(440, (W - 2 * left - labelW) / cs.length), rowH = 84, y0 = 270;
+    text("metric", left, y0, 21, C.dim, { bold: true });
+    cs.forEach((c, j) => {
+      const lab = (E.labels && E.labels[c]) || c;
+      text(fit(lab + (j === 0 ? " (baseline)" : ""), colW - 20, 21, { bold: true }), left + labelW + j * colW, y0, 21, c === R.controller ? C.text : C.dim, { bold: true });
+    });
+    const sig = [];
+    E.metrics.forEach((m, i) => {
+      const y = y0 + 34 + i * rowH;
+      rrect(left - 20, y, W - 2 * left + 40, rowH - 10, 8, i % 2 ? "#141a22" : "#18202a");
+      text(NAMES[m] || m, left, y + 45, 25, C.text);
+      cs.forEach((c, j) => {
+        const [mu, ci] = E.table[c][m], x = left + labelW + j * colW;
+        text(fmt(mu, m) + (ci === null ? "" : " ± " + fmt(ci, m)), x, y + (j === 0 ? 45 : 34), 24, C.text, { mono: true });
+        if (j > 0 && E.paired[m] && E.paired[m][c]) {
+          const [d, dci, s] = E.paired[m][c];
+          text("Δ " + (d >= 0 ? "+" : "") + fmt(d, m) + (dci === null ? "" : " ± " + fmt(dci, m)) + (s ? "  significant" : "  n.s."),
+            x, y + 62, 17, s ? C.data : C.faint, { mono: true });
+          if (s) sig.push((E.labels[c] || c) + ": " + (NAMES[m] || m) + " " + (d >= 0 ? "+" : "") + fmt(d, m));
+        }
+      });
+    });
+    const yb = y0 + 34 + E.metrics.length * rowH + 40;
+    let msg;
+    if (cs.length < 2) msg = "Add controllers to the scenario to compare them on the same seeds.";
+    else if (!sig.length) msg = "No significant difference against " + base + " on any metric (Δ = paired difference; n.s. = its 95% CI includes 0).";
+    else msg = "Significant against " + base + ": " + sig.join("; ") + ".";
+    wrap(msg, 1500, 23).slice(0, 3).forEach((l, i) => text(l, W / 2, yb + i * 34, 23, C.warn, { align: "center" }));
+    text("this replay: " + ctrlLabel + ", seed " + R.seed, W / 2, yb + 130, 19, C.faint, { align: "center" });
+    g.globalAlpha = 1;
+  }
+
+  // ------------------------------------------------------------------ render mode (frame by frame)
+  if (RENDER) {
+    const fps = +Q.get("fps") || 30, seconds = +Q.get("seconds") || 60;
+    const INTRO = Q.get("intro") === "0" ? 0 : Math.round(5 * fps);
+    const OUTRO = Q.get("outro") === "0" ? 0 : Math.round(8 * fps);
+    const SIM = Math.ceil(seconds * fps) + 1, speed = END / seconds;
+    window.totalFrames = INTRO + SIM + OUTRO;
+    window.drawFrame = function (f) {
+      if (f < INTRO) { drawIntro(Math.min(1, f / (0.6 * fps), (INTRO - f) / (0.5 * fps))); return; }
+      f -= INTRO;
+      if (f < SIM) {
+        drawScene(Math.min(END, f / fps * speed), speed);
+        if (INTRO && f < 0.5 * fps) { g.globalAlpha = 1 - f / (0.5 * fps); g.fillStyle = C.bg; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+        return;
+      }
+      drawResults(Math.min(1, (f - SIM) / (0.6 * fps)));
+    };
+    window.drawFrame(0);
+    window.ready = true;
+    return;
+  }
+
+  // ------------------------------------------------------------------ interactive player
+  const SPEEDS = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600];
+  const playBtn = document.getElementById("play"), seek = document.getElementById("seek");
+  const clock = document.getElementById("clock"), speedSel = document.getElementById("speed");
+  const resBtn = document.getElementById("results");
+  let speed = SPEEDS.reduce((b, s) => Math.abs(Math.log(s / (END / 60))) < Math.abs(Math.log(b / (END / 60))) ? s : b, SPEEDS[0]);
+  for (const s of SPEEDS) { const o = document.createElement("option"); o.value = s; o.textContent = fmtSpeed(s); if (s === speed) o.selected = true; speedSel.appendChild(o); }
+  seek.max = END;
+  let t = 0, playing = true, results = false, last = null;
+  function setPlaying(p) { playing = p; if (p && t >= END) t = 0; if (p) results = false; playBtn.textContent = p ? "Pause" : "Play"; }
+  playBtn.addEventListener("click", () => setPlaying(!playing));
+  cv.addEventListener("click", () => setPlaying(!playing));
+  resBtn.addEventListener("click", () => { results = !results; if (results) setPlaying(false); });
+  speedSel.addEventListener("change", () => { speed = +speedSel.value; });
+  seek.addEventListener("input", () => { t = +seek.value; results = false; });
+  document.addEventListener("keydown", e => {
+    if (e.target === speedSel) return;
+    if (e.key === " ") { e.preventDefault(); setPlaying(!playing); }
+    else if (e.key === "ArrowRight") { t = Math.min(END, t + Math.max(1, speed)); results = false; }
+    else if (e.key === "ArrowLeft") { t = Math.max(0, t - Math.max(1, speed)); results = false; }
+    else if (e.key === "Home") { t = 0; results = false; }
+    else if (e.key === "r") { results = !results; if (results) setPlaying(false); }
+  });
+  function frame(now) {
+    if (last !== null && playing) {
+      t = Math.min(END, t + Math.min(0.1, (now - last) / 1000) * speed);
+      if (t >= END) { setPlaying(false); results = true; }
+    }
+    last = now;
+    drawScene(t, speed);
+    if (results) drawResults(1);
+    if (document.activeElement !== seek) seek.value = t;
+    clock.textContent = t.toFixed(1) + " / " + END + " s";
+    requestAnimationFrame(frame);
+  }
+  window.ready = true;
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

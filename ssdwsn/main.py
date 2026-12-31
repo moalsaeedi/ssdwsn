@@ -517,12 +517,13 @@ async def connect():
     # await asyncio.sleep(2)
     # while not sio.connected:
     #     time.sleep(0.025)
-    txt = "\n \
-         ___________ _      _______  __  \n \
-        / __/ __/ _ \ | /| / / __/ |/ /  \n \
-       _\ \_\ \/ // / |/ |/ /\ \/    /   \n \
-      /___/___/____/|__/|__/___/_/|_/    \n \
-    ctrl + Click Here!"
+    txt = "\n".join([
+        "",
+        r"     ___________ _      _______  __  ",
+        r"    / __/ __/ _ \ | /| / / __/ |/ /  ",
+        r"   _\ \_\ \/ // / |/ |/ /\ \/    /   ",
+        r"  /___/___/____/|__/|__/___/_/|_/    ",
+        "ctrl + Click Here!"])
     target = f"{ct.SIM_URL}"
     logger.info(f'Simulation is running ...\n \u001b]8;;{target}\u001b\\{txt}\u001b]8;;\u001b\\\n')
     # await sio.wait()
