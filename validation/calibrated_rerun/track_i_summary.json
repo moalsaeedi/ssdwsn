@@ -1,0 +1,513 @@
+{
+ "design": {
+  "conditions": [
+   [
+    [
+     "node_death"
+    ],
+    3
+   ],
+   [
+    [
+     "link_loss",
+     "node_death"
+    ],
+    2
+   ],
+   [
+    [
+     "node_death",
+     "energy_hotspot"
+    ],
+    3
+   ],
+   [
+    [
+     "localisation_drift",
+     "node_death"
+    ],
+    3
+   ],
+   [
+    [
+     "controller_partition",
+     "stuck_robot"
+    ],
+    3
+   ],
+   [
+    [
+     "faulty_telemetry",
+     "rule_corruption"
+    ],
+    3
+   ]
+  ],
+  "splits": [
+   "seen_random_geometric",
+   "unseen_clustered"
+  ],
+  "semantics": [
+   "legacy_fixed_5s_phase_shift",
+   "corrected_variable_period"
+  ],
+  "agent_rpl": {
+   "decoupled": [
+    true
+   ],
+   "co_control": [
+    false,
+    true
+   ],
+   "do_nothing": [
+    true
+   ],
+   "co_control_costly": [
+    true
+   ]
+  },
+  "repeats": 3,
+  "snapshot_epochs": [
+   59
+  ],
+  "snapshot_sim_time_s": 130.0,
+  "calibrated_preset_name": "ns3_41_legacy_sync_v1",
+  "calibrated_preset": {
+   "duty_cycling": false,
+   "cca_threshold_dbm": -83.0,
+   "capture_sinr_db": -3.0
+  },
+  "telemetry_i": {
+   "perception_delay_action_epochs": 1,
+   "est_pose_noise_sigma_m": 3.0,
+   "refresh_poll_ctrl_packets_per_alive_static": 2,
+   "refresh_fail_p": 0.3
+  },
+  "wall_s": 546.2
+ },
+ "n_rows": 360,
+ "arms": {
+  "decoupled_rpl": {
+   "n": 72,
+   "epoch_pass": 0.5833,
+   "epoch_coverage": 0.9012,
+   "epoch_pdr": 0.9608,
+   "epoch_ctrl_packets": 8317.1,
+   "epoch_energy_mc": 1079738.8,
+   "epoch_propulsion_mc": 347763,
+   "pf_pass_proxy": 0.6111,
+   "pf_coverage": 0.8967,
+   "pf_pdr": 0.9225,
+   "pf_ctrl_per_120s": 1355.1,
+   "pf_energy_mc_per_120s": 207518.0,
+   "pf_parent_repairs_per_120s": 0.0
+  },
+  "co_control_norpl": {
+   "n": 72,
+   "epoch_pass": 0.8611,
+   "epoch_coverage": 0.9455,
+   "epoch_pdr": 0.9682,
+   "epoch_ctrl_packets": 7353.9,
+   "epoch_energy_mc": 888035.0,
+   "epoch_propulsion_mc": 184504.1,
+   "pf_pass_proxy": 0.8333,
+   "pf_coverage": 0.95,
+   "pf_pdr": 0.9267,
+   "pf_ctrl_per_120s": 1226.4,
+   "pf_energy_mc_per_120s": 207519.2,
+   "pf_parent_repairs_per_120s": 0.0
+  },
+  "co_control_rpl": {
+   "n": 72,
+   "epoch_pass": 0.8611,
+   "epoch_coverage": 0.9455,
+   "epoch_pdr": 0.9682,
+   "epoch_ctrl_packets": 7353.9,
+   "epoch_energy_mc": 888035.0,
+   "epoch_propulsion_mc": 184504.1,
+   "pf_pass_proxy": 0.8333,
+   "pf_coverage": 0.95,
+   "pf_pdr": 0.9276,
+   "pf_ctrl_per_120s": 1226.1,
+   "pf_energy_mc_per_120s": 207519.1,
+   "pf_parent_repairs_per_120s": 0.0
+  },
+  "do_nothing_rpl": {
+   "n": 72,
+   "epoch_pass": 0.1389,
+   "epoch_coverage": 0.7701,
+   "epoch_pdr": 0.745,
+   "epoch_ctrl_packets": 10805.5,
+   "epoch_energy_mc": 812806.5,
+   "epoch_propulsion_mc": 0,
+   "pf_pass_proxy": 0.1667,
+   "pf_coverage": 0.7389,
+   "pf_pdr": 0.759,
+   "pf_ctrl_per_120s": 999.1,
+   "pf_energy_mc_per_120s": 207520.0,
+   "pf_parent_repairs_per_120s": 0.0
+  },
+  "co_control_costly_rpl": {
+   "n": 72,
+   "epoch_pass": 0.8333,
+   "epoch_coverage": 0.9455,
+   "epoch_pdr": 0.9617,
+   "epoch_ctrl_packets": 7622.6,
+   "epoch_energy_mc": 891796.2,
+   "epoch_propulsion_mc": 188273.7,
+   "pf_pass_proxy": 0.8333,
+   "pf_coverage": 0.9483,
+   "pf_pdr": 0.9262,
+   "pf_ctrl_per_120s": 1225.6,
+   "pf_energy_mc_per_120s": 207519.1,
+   "pf_parent_repairs_per_120s": 0.0
+  }
+ },
+ "contrasts": {
+  "co_control_rpl_minus_decoupled_rpl:pf_pass_proxy": {
+   "mean": 0.2222,
+   "ci95": [
+    0.1111,
+    0.3611
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 16,
+   "losses": 0,
+   "ties": 56,
+   "mcnemar": {
+    "discordant_a_only": 16,
+    "discordant_b_only": 0,
+    "p": 3.1e-05
+   }
+  },
+  "co_control_rpl_minus_decoupled_rpl:pf_coverage": {
+   "mean": 0.0533,
+   "ci95": [
+    0.0356,
+    0.0722
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 40,
+   "losses": 0,
+   "ties": 32,
+   "wilcoxon_p": 0.0
+  },
+  "co_control_rpl_minus_decoupled_rpl:pf_pdr": {
+   "mean": 0.0051,
+   "ci95": [
+    0.0008,
+    0.0094
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 49,
+   "losses": 20,
+   "ties": 3,
+   "wilcoxon_p": 0.000905
+  },
+  "co_control_rpl_minus_decoupled_rpl:pf_ctrl_packets_per_120s": {
+   "mean": -128.9444,
+   "ci95": [
+    -153.875,
+    -103.1111
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 7,
+   "losses": 65,
+   "ties": 0,
+   "wilcoxon_p": 0.0
+  },
+  "co_control_rpl_minus_decoupled_rpl:pf_energy_mc_per_120s": {
+   "mean": 1.0875,
+   "ci95": [
+    0.5847,
+    1.5278
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 51,
+   "losses": 16,
+   "ties": 5,
+   "wilcoxon_p": 1.5e-05
+  },
+  "co_control_rpl_minus_do_nothing_rpl:pf_pass_proxy": {
+   "mean": 0.6667,
+   "ci95": [
+    0.5,
+    0.8056
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 48,
+   "losses": 0,
+   "ties": 24,
+   "mcnemar": {
+    "discordant_a_only": 48,
+    "discordant_b_only": 0,
+    "p": 0.0
+   }
+  },
+  "co_control_rpl_minus_do_nothing_rpl:pf_coverage": {
+   "mean": 0.2111,
+   "ci95": [
+    0.1389,
+    0.2956
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 64,
+   "losses": 0,
+   "ties": 8,
+   "wilcoxon_p": 0.0
+  },
+  "co_control_rpl_minus_do_nothing_rpl:pf_pdr": {
+   "mean": 0.1686,
+   "ci95": [
+    0.0869,
+    0.2649
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 55,
+   "losses": 15,
+   "ties": 2,
+   "wilcoxon_p": 0.0
+  },
+  "co_control_rpl_minus_do_nothing_rpl:pf_ctrl_packets_per_120s": {
+   "mean": 227.0417,
+   "ci95": [
+    95.25,
+    371.2361
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 39,
+   "losses": 33,
+   "ties": 0,
+   "wilcoxon_p": 0.037855
+  },
+  "co_control_rpl_minus_do_nothing_rpl:pf_energy_mc_per_120s": {
+   "mean": -0.8833,
+   "ci95": [
+    -2.4819,
+    0.5833
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 32,
+   "losses": 39,
+   "ties": 1,
+   "wilcoxon_p": 0.72453
+  },
+  "decoupled_rpl_minus_do_nothing_rpl:pf_pass_proxy": {
+   "mean": 0.4444,
+   "ci95": [
+    0.2778,
+    0.6111
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 32,
+   "losses": 0,
+   "ties": 40,
+   "mcnemar": {
+    "discordant_a_only": 32,
+    "discordant_b_only": 0,
+    "p": 0.0
+   }
+  },
+  "decoupled_rpl_minus_do_nothing_rpl:pf_coverage": {
+   "mean": 0.1578,
+   "ci95": [
+    0.0811,
+    0.2444
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 42,
+   "losses": 8,
+   "ties": 22,
+   "wilcoxon_p": 0.0
+  },
+  "decoupled_rpl_minus_do_nothing_rpl:pf_pdr": {
+   "mean": 0.1635,
+   "ci95": [
+    0.083,
+    0.2614
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 45,
+   "losses": 25,
+   "ties": 2,
+   "wilcoxon_p": 1.3e-05
+  },
+  "decoupled_rpl_minus_do_nothing_rpl:pf_ctrl_packets_per_120s": {
+   "mean": 355.9861,
+   "ci95": [
+    219.3056,
+    502.1528
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 67,
+   "losses": 5,
+   "ties": 0,
+   "wilcoxon_p": 0.0
+  },
+  "decoupled_rpl_minus_do_nothing_rpl:pf_energy_mc_per_120s": {
+   "mean": -1.9708,
+   "ci95": [
+    -3.4625,
+    -0.5167
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 20,
+   "losses": 49,
+   "ties": 3,
+   "wilcoxon_p": 0.00023
+  },
+  "co_control_rpl_minus_co_control_norpl:pf_pass_proxy": {
+   "mean": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 0,
+   "losses": 0,
+   "ties": 72,
+   "mcnemar": {
+    "discordant_a_only": 0,
+    "discordant_b_only": 0,
+    "p": 1.0
+   }
+  },
+  "co_control_rpl_minus_co_control_norpl:pf_coverage": {
+   "mean": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 0,
+   "losses": 0,
+   "ties": 72,
+   "wilcoxon_p": null
+  },
+  "co_control_rpl_minus_co_control_norpl:pf_pdr": {
+   "mean": 0.001,
+   "ci95": [
+    0.0,
+    0.0019
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 35,
+   "losses": 22,
+   "ties": 15,
+   "wilcoxon_p": 0.061857
+  },
+  "co_control_rpl_minus_co_control_norpl:pf_ctrl_packets_per_120s": {
+   "mean": -0.2361,
+   "ci95": [
+    -2.2917,
+    1.8194
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 32,
+   "losses": 29,
+   "ties": 11,
+   "wilcoxon_p": 0.959873
+  },
+  "co_control_rpl_minus_co_control_norpl:pf_energy_mc_per_120s": {
+   "mean": -0.0417,
+   "ci95": [
+    -0.0736,
+    -0.0111
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 12,
+   "losses": 28,
+   "ties": 32,
+   "wilcoxon_p": 0.023206
+  },
+  "co_control_costly_rpl_minus_co_control_rpl:pf_pass_proxy": {
+   "mean": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 0,
+   "losses": 0,
+   "ties": 72,
+   "mcnemar": {
+    "discordant_a_only": 0,
+    "discordant_b_only": 0,
+    "p": 1.0
+   }
+  },
+  "co_control_costly_rpl_minus_co_control_rpl:pf_coverage": {
+   "mean": -0.0017,
+   "ci95": [
+    -0.0056,
+    0.0022
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 2,
+   "losses": 5,
+   "ties": 65,
+   "wilcoxon_p": 0.375
+  },
+  "co_control_costly_rpl_minus_co_control_rpl:pf_pdr": {
+   "mean": -0.0015,
+   "ci95": [
+    -0.0036,
+    0.0002
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 9,
+   "losses": 23,
+   "ties": 40,
+   "wilcoxon_p": 0.04134
+  },
+  "co_control_costly_rpl_minus_co_control_rpl:pf_ctrl_packets_per_120s": {
+   "mean": -0.5417,
+   "ci95": [
+    -4.7361,
+    3.7778
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 13,
+   "losses": 20,
+   "ties": 39,
+   "wilcoxon_p": 0.502123
+  },
+  "co_control_costly_rpl_minus_co_control_rpl:pf_energy_mc_per_120s": {
+   "mean": -0.0306,
+   "ci95": [
+    -0.0778,
+    0.0153
+   ],
+   "n_instances": 72,
+   "n_clusters": 36,
+   "wins": 9,
+   "losses": 19,
+   "ties": 44,
+   "wilcoxon_p": 0.150235
+  }
+ }
+}

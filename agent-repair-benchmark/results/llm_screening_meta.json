@@ -1,0 +1,24 @@
+{
+ "wall_s": 1259.8,
+ "rows": 120,
+ "families": [
+  "link_loss",
+  "node_death",
+  "faulty_telemetry",
+  "rule_corruption"
+ ],
+ "severity": 2,
+ "semantics": [
+  "legacy_fixed_5s_phase_shift",
+  "corrected_variable_period"
+ ],
+ "splits": [
+  [
+   "seen",
+   "random_geometric"
+  ]
+ ],
+ "repeats": 5,
+ "llm_max_calls": 2,
+ "seed_base": 7000
+}

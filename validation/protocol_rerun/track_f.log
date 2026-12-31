@@ -1,0 +1,25 @@
+base cell 1/24 done, rows=60, elapsed=286s
+base cell 2/24 done, rows=120, elapsed=286s
+base cell 3/24 done, rows=180, elapsed=299s
+base cell 4/24 done, rows=240, elapsed=299s
+base cell 5/24 done, rows=300, elapsed=627s
+base cell 6/24 done, rows=360, elapsed=627s
+base cell 7/24 done, rows=420, elapsed=1196s
+base cell 8/24 done, rows=480, elapsed=1196s
+base cell 9/24 done, rows=540, elapsed=1196s
+base cell 10/24 done, rows=600, elapsed=1196s
+base cell 11/24 done, rows=660, elapsed=1196s
+base cell 12/24 done, rows=720, elapsed=1196s
+base cell 13/24 done, rows=780, elapsed=1196s
+base cell 14/24 done, rows=840, elapsed=1196s
+base cell 15/24 done, rows=900, elapsed=1198s
+base cell 16/24 done, rows=960, elapsed=1285s
+base cell 17/24 done, rows=1020, elapsed=1328s
+base cell 18/24 done, rows=1080, elapsed=1416s
+base cell 19/24 done, rows=1140, elapsed=1663s
+base cell 20/24 done, rows=1200, elapsed=1663s
+base cell 21/24 done, rows=1260, elapsed=1663s
+base cell 22/24 done, rows=1320, elapsed=1663s
+base cell 23/24 done, rows=1380, elapsed=2783s
+base cell 24/24 done, rows=1440, elapsed=2783s
+wrote /home/hatch/workspace/research/ssdwsn-program/validation/protocol_rerun/track_f_rows.json rows=1440 wall=2784s
