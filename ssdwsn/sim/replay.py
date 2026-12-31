@@ -326,8 +326,8 @@ def write_html(data, path):
 
 
 def render_video(html_path, mp4_path, seconds=60.0, fps=30, intro=True, outro=True, browser_path=None,
-                 crf=22, progress=None):
-    """Render the player at ``html_path`` to an MP4 (1920x1080).
+                 crf=22, width=None, progress=None):
+    """Render the player at ``html_path`` to an MP4 (1920x1080, or scaled to ``width`` pixels).
 
     The run is played at a constant speed that fits it in ``seconds``; a title
     card and the result card are added unless ``intro`` / ``outro`` are False.
@@ -349,7 +349,8 @@ def render_video(html_path, mp4_path, seconds=60.0, fps=30, intro=True, outro=Tr
     d = os.path.dirname(os.path.abspath(mp4_path))
     os.makedirs(d, exist_ok=True)
     cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg",
-           "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p",
+           "-i", "-"] + (["-vf", "scale=%d:-2:flags=lanczos" % int(width)] if width else []) + [
+           "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p",
            "-movflags", "+faststart", mp4_path]
     errors = []
     with sync_playwright() as p:

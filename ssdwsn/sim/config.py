@@ -386,18 +386,35 @@ class SimConfig:
             errors.append("traffic.interval must be > 0")
         if not 0 <= self.traffic.payload_bytes <= 100:
             errors.append("traffic.payload_bytes must be in [0, 100] (SDN-WISE payload limit)")
+        if not isinstance(self.controller_params, dict) or not all(
+                isinstance(v, dict) for v in self.controller_params.values()):
+            errors.append("controller_params must map controller names to objects of parameters")
         if errors:
             raise ValueError("invalid configuration: " + "; ".join(errors))
         return self
 
 
 def set_path(obj, dotted, value):
+    """Set the dotted configuration key ``dotted``, e.g. ``traffic.interval``.
+
+    Inside a dict field the remaining parts are dict keys, so
+    ``controller_params.link-quality.repair_paths`` sets one parameter of one
+    controller (the controller checks the name when it is created).
+    """
     parts = dotted.split(".")
     for p in parts[:-1]:
-        obj = getattr(obj, p)
-    if not hasattr(obj, parts[-1]):
+        if isinstance(obj, dict):
+            obj = obj.setdefault(p, {})
+        elif dataclasses.is_dataclass(obj) and hasattr(obj, p):
+            obj = getattr(obj, p)
+        else:
+            raise KeyError("unknown configuration key %r" % dotted)
+    if isinstance(obj, dict):
+        obj[parts[-1]] = value
+    elif dataclasses.is_dataclass(obj) and hasattr(obj, parts[-1]):
+        setattr(obj, parts[-1], value)
+    else:
         raise KeyError("unknown configuration key %r" % dotted)
-    setattr(obj, parts[-1], value)
 
 
 def _build(cls, data, where):

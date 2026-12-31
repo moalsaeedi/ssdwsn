@@ -13,15 +13,24 @@
 """
 
 import argparse
+import copy
 import json
 import math
 import shlex
+import shutil
 import sys
 
 from ssdwsn.sim.config import SimConfig, set_path
 from ssdwsn.sim.controller import CONTROLLERS
-from ssdwsn.sim.experiment import (format_table, load_plugins, paired_comparison,
+from ssdwsn.sim.experiment import (fmt_ci, format_table, load_plugins, paired_comparison, row_decimals,
                                    run_experiment, run_sweep, write_sweep_csv)
+
+
+def _summary_line(doc):
+    """First sentence of a docstring's first paragraph, on one line."""
+    para = " ".join((doc or "").strip().split("\n\n")[0].split())
+    end = para.find(". ")
+    return para if end < 0 else para[:end + 1]
 
 
 def _parse_value(v):
@@ -75,6 +84,7 @@ def main(argv=None):
     rp.add_argument("--video", metavar="MP4", help="also render an MP4 (needs the playwright package and ffmpeg)")
     rp.add_argument("--video-seconds", type=float, default=60.0, help="length of the run in the video (s)")
     rp.add_argument("--fps", type=int, default=30, help="video frame rate")
+    rp.add_argument("--video-width", type=int, help="scale the video to this width in pixels (default 1920)")
     rp.add_argument("--chromium", metavar="PATH", help="Chromium binary for --video (default: playwright's)")
     rp.add_argument("--experiment", action="store_true",
                     help="also run controllers x seeds and add the result table")
@@ -85,9 +95,10 @@ def main(argv=None):
 
     if args.cmd == "list":
         load_plugins(args.plugin)
+        width = max(60, shutil.get_terminal_size((120, 24)).columns - 20)
         for name in sorted(CONTROLLERS):
-            doc = (CONTROLLERS[name].__doc__ or "").strip().splitlines()
-            print("%-18s %s" % (name, doc[0] if doc else ""))
+            line = _summary_line(CONTROLLERS[name].__doc__)
+            print("%-18s %s" % (name, line if len(line) <= width else line[:width - 1].rstrip() + "…"))
         return 0
 
     cfg = SimConfig.from_json(args.config) if args.config else SimConfig()
@@ -95,8 +106,15 @@ def main(argv=None):
         if "=" not in kv:
             ap.error("--set expects KEY=VALUE, got %r" % kv)
         k, v = kv.split("=", 1)
-        set_path(cfg, k, _parse_value(v))
+        try:
+            set_path(cfg, k, _parse_value(v))
+        except KeyError as e:
+            ap.error(e.args[0])
     cfg.validate()
+    load_plugins(args.plugin)
+    problem = _check_controller_params(cfg)
+    if problem:
+        ap.error(problem)
 
     def progress(i, n, s):
         print("[%d/%d] %-18s seed=%-4s pdr=%.3f delay=%.1fms energy=%.3fJ (%.1fs)"
@@ -107,12 +125,15 @@ def main(argv=None):
         return _replay(args, cfg, progress)
     controllers = args.controllers or cfg.controllers
     if args.cmd == "sweep":
-        load_plugins(args.plugin)
-        try:
-            set_path(cfg.copy(), args.param, None)
-        except (KeyError, AttributeError):
-            ap.error("unknown configuration key %r" % args.param)
         values = [_parse_value(v) for v in args.values]
+        trial = copy.deepcopy(cfg)
+        try:
+            set_path(trial, args.param, values[0])
+        except KeyError:
+            ap.error("unknown configuration key %r" % args.param)
+        problem = _check_controller_params(trial)
+        if problem:
+            ap.error(problem)
         results = run_sweep(cfg, args.param, values, controllers, args.seeds, jobs=args.jobs,
                             plugins=args.plugin, progress=progress)
         for m in args.metrics:
@@ -120,9 +141,10 @@ def main(argv=None):
             print("%-12s " % args.param + " ".join("%-24s" % c for c in controllers))
             for v, _, summary in results:
                 cells = []
-                for c in controllers:
-                    st = summary.get(c, {}).get(m)
-                    cells.append("%-24s" % ("n/a" if st is None else "%.4g ± %.3g" % (st["mean"], st["ci95"] if st["ci95"] == st["ci95"] else 0)))
+                stats = [summary.get(c, {}).get(m) for c in controllers]
+                d = row_decimals((st["mean"], st["ci95"]) for st in stats if st is not None)
+                for st in stats:
+                    cells.append("%-24s" % ("n/a" if st is None else fmt_ci(st["mean"], st["ci95"], decimals=d)))
                 print("%-12s " % v + " ".join(cells))
         if args.out:
             write_sweep_csv(args.out, args.param, results)
@@ -135,10 +157,14 @@ def main(argv=None):
     if len(controllers) > 1:
         base = controllers[0]
         print("\npaired difference vs %s (mean ± 95%% CI over seeds, * = significant):" % base)
-        for m in (args.metrics or ["pdr", "delay_mean_ms", "energy_mean_j", "control_frames"]):
+        # energy_comm_mean_j, not energy_mean_j: with an always-on radio the total is
+        # dominated by idle listening, which does not depend on the controller
+        for m in (args.metrics or ["pdr", "delay_mean_ms", "energy_comm_mean_j", "control_frames"]):
             cmp = paired_comparison(runs, base, m)
-            cells = ["%s: %+.4g ± %.3g%s" % (c, v["mean_diff"], v["ci95"] if not math.isnan(v["ci95"]) else 0,
-                                             "*" if v["significant"] else "") for c, v in cmp.items()]
+            d = row_decimals((v["mean_diff"], v["ci95"]) for v in cmp.values())
+            cells = ["%s: %s%s" % (c, fmt_ci(v["mean_diff"], v["ci95"], sign=True, decimals=d),
+                                   "*" if v["significant"] else "")
+                     for c, v in cmp.items()]
             print("  %-22s %s" % (m, "   ".join(cells)))
     if args.out:
         print("\nresults written to %s" % args.out)
@@ -147,10 +173,22 @@ def main(argv=None):
     return 0
 
 
+def _check_controller_params(cfg):
+    """An error message if controller_params names a parameter that a registered
+    controller does not have, else None."""
+    for name, params in sorted(cfg.controller_params.items()):
+        cls = CONTROLLERS.get(name)
+        if cls is None:
+            continue
+        bad = sorted(k for k in params if k.startswith("_") or not hasattr(cls, k))
+        if bad:
+            return "controller %r has no parameter %s" % (name, ", ".join(repr(k) for k in bad))
+    return None
+
+
 def _replay(args, cfg, progress):
     from ssdwsn.sim import replay
 
-    load_plugins(args.plugin)
     controller = args.controller or cfg.controllers[0]
     if controller not in CONTROLLERS:
         print("unknown controller %r (known: %s)" % (controller, ", ".join(sorted(CONTROLLERS))), file=sys.stderr)
@@ -181,7 +219,7 @@ def _replay(args, cfg, progress):
             print("  video frame %d/%d" % (i, n), file=sys.stderr)
         try:
             replay.render_video(out, args.video, seconds=args.video_seconds, fps=args.fps,
-                                browser_path=args.chromium, progress=frames)
+                                browser_path=args.chromium, width=args.video_width, progress=frames)
         except RuntimeError as e:
             print("video not written: %s" % e, file=sys.stderr)
             return 1

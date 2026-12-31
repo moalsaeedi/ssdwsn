@@ -92,8 +92,8 @@ fast simulator's protocol model can be trusted, and where it cannot.
 
 ## Tests
 
-    # platform, including protocol-fidelity tests
-    cd agent-repair-benchmark/platform && python3 -m unittest discover -s tests
+    # platform, including protocol-fidelity tests (pytest-style test functions)
+    cd agent-repair-benchmark/platform && python3 -m pytest tests
     # Track F, including protocol-fidelity wiring tests
     cd agent-repair-benchmark && python3 -m unittest discover -s tests
     # adapter equivalence (needs both track packages present)
