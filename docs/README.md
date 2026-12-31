@@ -6,7 +6,7 @@
 | [Test bed](testbed.md) | crashes, regional failures, jammers, controller outages, attackers, mobility, harvesting; traces, probes and the event log |
 | [Evaluating a proposal](proposals.md) | writing a controller or a node-side mechanism, comparing it with the baselines, stress-testing it, reporting it |
 | [Replay player](replay.md) | the HTML player, what it shows, and video export |
-| [Reference](SIMULATOR.md) | the PHY, MAC, energy, dynamics and data-plane models, every metric, the scenario format, validation, assumptions and limits |
+| [Reference](SIMULATOR.md) | the PHY, MAC, energy, dynamics and data-plane models, every metric, scale and run time, the scenario format, validation, assumptions and limits |
 | [Architecture](architecture.md) | simulator and emulator compared, the module map, what happens in a run, the repository layout |
 | [Emulator](emulator.md) | the real-time emulator and its web UI: requirements, install, modes |
 | [Research tracks and validation](research.md) | RepairBench, SwarmSD-WSN, fastsim, the ns-3 cross-validation and the audit |

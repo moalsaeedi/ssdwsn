@@ -16,9 +16,9 @@ root, the `mac802154_hwsim` kernel module and one process per node, and it
 measures time with the wall clock, so its results depend on the host's load. The
 simulator runs on any OS with Python ≥ 3.9 and needs only the standard library
 (numpy is optional, for the RL environment). The same seed always gives the
-same result. One run of a 100-node, 10-minute scenario takes about 10–15 s on
-one core (more with low-power listening), and `-j N` runs controllers and
-seeds in parallel.
+same result. One run of a 100-node, 5-minute scenario takes about 8 s on one
+core, and `-j N` runs controllers and seeds in parallel. Larger networks take
+longer: see [Scale and run time](#scale-and-run-time).
 
 It reuses the emulator's SDN-WISE classes (`ssdwsn.openflow.packet`, `entry`,
 `window`, `action`), so rules and packets are byte-compatible with the
@@ -376,6 +376,52 @@ When the radio is always on, `energy_mean_j` is dominated by idle listening and
 the MCU, which do not depend on the protocol. To compare how much energy the
 protocols themselves use, look at `energy_comm_mean_j` and
 `energy_per_delivered_mj`.
+
+## Scale and run time
+
+The simulator has no fixed limit on the number of nodes. Addresses are two
+bytes (up to 65 534 nodes), routes can have up to 100 hops, and a report
+lists at most 26 neighbours. In practice, run time and the protocol's own
+traffic set the limit.
+
+The table below was made with `python examples/scalability.py`. Each size is
+`random100.json` scaled up at constant density (100 nodes per 250 m × 250 m),
+with more sinks for larger networks. Every run uses the link-quality
+controller, seed 1, and simulates 300 s (120 s warm-up) on one core of a
+4-core cloud VM (Python 3.13). Beacons and reports are sent every 5 s (the
+default) or every 30 s.
+
+| nodes | sinks | area (m) | run time, 5 s periods | data PDR | report PDR | control/data frames | run time, 30 s periods | data PDR | report PDR | control/data frames |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 100 | 1 | 250 × 250 | 8 s | 0.945 | 0.934 | 3.0 | 2.5 s | 0.982 | 0.990 | 0.6 |
+| 250 | 1 | 395 × 395 | 50 s | 0.730 | 0.667 | 3.3 | 17 s | 0.881 | 0.811 | 1.1 |
+| 500 | 2 | 559 × 559 | 230 s | 0.527 | 0.482 | 5.2 | 49 s | 0.864 | 0.785 | 0.9 |
+| 1000 | 4 | 791 × 791 | 510–600 s | 0.581 | 0.491 | 5.2 | 178 s | 0.831 | 0.741 | 1.7 |
+
+The delivery ratios are exact: the same seed gives the same result. Run times
+depend on the machine and its load. The 1000-node run took 513 s alone and
+603 s while another run shared the machine.
+
+* **Run time grows faster than the number of nodes.** 10 times the nodes
+  took 60–70 times as long. Every frame is evaluated at every node that can
+  sense it, down to 10 dB below the noise floor: about 80 nodes per frame in
+  the 100-node network and about 200 in the 1000-node one. Larger networks
+  also send more frames, and more control frames per data frame.
+* **With the default 5 s periods, delivery collapses as the network grows.**
+  Every node's beacons and reports converge on the sinks. At 500 nodes there
+  are five control frames on the air for every data frame. Most lost data
+  packets run out of MAC retries (at 250 nodes, 966 of 1237 losses), and the
+  controller's view goes stale because a third to more than half of the
+  reports are lost.
+* **Slower control traffic restores it.** With 30 s periods, the same
+  networks deliver 83–98 % of their data, and they run 3–5 times faster
+  because there are fewer frames to simulate.
+
+For large networks, set `protocol.report_interval` and
+`protocol.beacon_interval` to suit the size, and add sinks. This collapse is
+the protocol's behaviour, which the simulator reproduces. A proposal that
+reduces control traffic or spreads it out is exactly what such a scenario
+can evaluate.
 
 ## Scenario files
 

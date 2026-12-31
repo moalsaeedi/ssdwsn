@@ -236,6 +236,16 @@ def test_rl_env_step_api():
         env.step({"bogus": 1})
 
 
+def test_scalability_example_runs(capsys):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("scalability", os.path.join(REPO, "examples", "scalability.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.main(["--nodes", "20", "--periods", "30"]) == 0
+    row = capsys.readouterr().out.splitlines()[-1].split()
+    assert row[0] == "20" and 0 < float(row[4]) <= 1     # nodes, ..., pdr
+
+
 def test_custom_node_class():
     from ssdwsn.sim.node import SimNode
 

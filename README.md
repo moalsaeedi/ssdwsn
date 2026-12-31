@@ -83,6 +83,7 @@ hardware. See [docs/proposals.md](docs/proposals.md).
 | test bed | node crashes and reboots, regional failures, controller outages, pulsed jammers, link degradation, blackhole, selective-forwarding and sinkhole attackers |
 | observation | 40+ metrics, JSON Lines packet traces, probes, an event log, sweeps, the HTML replay player and video export |
 | validation | the PHY against closed forms; data delivery matches an ns-3.41 lr-wpan study to three decimals ([cross-check](validation/simulator/NS3_CROSSCHECK.md)) |
+| scale | no fixed node limit; measured from 100 to 1000 nodes: 5 simulated minutes of 1000 nodes take 3–10 minutes on one core, depending on the control traffic ([scale and run time](docs/SIMULATOR.md#scale-and-run-time)) |
 
 ## Documentation
 
