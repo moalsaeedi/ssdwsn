@@ -63,6 +63,7 @@ class Metrics:
             n.energy.update(self.sim.now)
         self._energy_at_warmup = {n.idx: n.energy.consumed for n in self.network.nodes}
         self._comm_at_warmup = {n.idx: n.energy.communication for n in self.network.nodes}
+        self._radio_at_warmup = {n.idx: n.energy.radio_on_time for n in self.network.nodes}
         self.frames_tx.clear()
         self.bytes_tx.clear()
         self.airtime.clear()
@@ -185,6 +186,10 @@ class Metrics:
             n.energy.update(now)
         consumed = [n.energy.consumed - base.get(n.idx, 0.0) for n in battery]
         comm = [n.energy.communication - cbase.get(n.idx, 0.0) for n in battery]
+        rbase = getattr(self, "_radio_at_warmup", None) or {}
+        t0 = self.warmup if rbase else 0.0
+        radio = [(n.energy.radio_on_time - rbase.get(n.idx, 0.0))
+                 / max(1e-9, self.deaths.get(n.idx, now) - t0) for n in battery]
         total_e = sum(consumed)
         mean_e = total_e / len(consumed) if consumed else 0.0
         std_e = (math.sqrt(sum((x - mean_e) ** 2 for x in consumed) / len(consumed)) if consumed else 0.0)
@@ -227,6 +232,7 @@ class Metrics:
             "energy_max_j": max(consumed) if consumed else 0.0,
             "energy_std_j": std_e,
             "energy_comm_mean_j": (sum(comm) / len(comm)) if comm else 0.0,
+            "radio_duty_cycle": (sum(radio) / len(radio)) if radio else float("nan"),
             "energy_per_delivered_mj": (total_e * 1000.0 / n_dlv) if n_dlv else float("nan"),
             "residual_energy_min_j": min((n.energy.residual(now) for n in battery), default=0.0),
             "first_node_death_s": death_times[0] if death_times else float("nan"),

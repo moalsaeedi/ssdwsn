@@ -1,0 +1,13 @@
+{
+  "name": "lpl_grid49",
+  "description": "49-node grid under ContikiMAC-style low-power listening (8 Hz channel checks). Beacon/report/data periods are 30 s: at the SDN-WISE default of 5 s, 125 ms broadcast strobes alone fill about half of each neighbourhood's airtime.",
+  "sim_time": 1800,
+  "warmup": 300,
+  "seeds": [1, 2, 3],
+  "controllers": ["shortest-path", "link-quality", "energy-aware"],
+  "topology": {"type": "grid", "nodes": 49, "spacing": 30, "sink_position": "center"},
+  "radio": {"propagation": "log_normal_shadowing", "path_loss_exponent": 3.0, "shadowing_std_db": 4.0},
+  "mac": {"duty_cycle": "lpl", "wakeup_interval_s": 0.125, "lpl_phase_lock": true},
+  "traffic": {"model": "periodic", "interval": 30.0, "payload_bytes": 20, "destination": "sink"},
+  "protocol": {"beacon_interval": 30.0, "report_interval": 30.0, "rule_idle_timeout": 120}
+}
