@@ -8,16 +8,19 @@
     python -m ssdwsn.sim run  -c scenario.json --trace traces/      # JSONL packet traces
     python -m ssdwsn.sim sweep -c scenario.json --param traffic.interval --values 1 2 5 10 \
                                --controllers shortest-path link-quality -j 8 -o sweep.csv
+    python -m ssdwsn.sim replay -c examples/scenarios/testbed_faults.json --controller link-quality \
+                                --seed 1 -o replay.html --video replay.mp4 --experiment -j 8
 """
 
 import argparse
 import json
 import math
+import shlex
 import sys
 
 from ssdwsn.sim.config import SimConfig, set_path
 from ssdwsn.sim.controller import CONTROLLERS
-from ssdwsn.sim.experiment import (KEY_METRICS, format_table, load_plugins, paired_comparison,
+from ssdwsn.sim.experiment import (format_table, load_plugins, paired_comparison,
                                    run_experiment, run_sweep, write_sweep_csv)
 
 
@@ -61,6 +64,23 @@ def main(argv=None):
     sw.add_argument("-o", "--out", help="CSV file (long format) for the results")
     sw.add_argument("--metrics", nargs="+", default=["pdr", "delay_mean_ms", "energy_mean_j"],
                     help="metrics to print")
+    rp = sub.add_parser("replay", help="visual replay of one run: interactive HTML player, optional MP4")
+    rp.add_argument("-c", "--config", help="scenario JSON file")
+    rp.add_argument("--controller", help="controller to replay (default: the scenario's first)")
+    rp.add_argument("--seed", type=int, help="seed to replay (default: the scenario's first)")
+    rp.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value")
+    rp.add_argument("--plugin", action="append", default=[], help="module or .py file registering controllers")
+    rp.add_argument("-o", "--out", help="HTML file (default: <scenario>_<controller>_seed<seed>.html)")
+    rp.add_argument("--json", metavar="FILE", help="also save the replay data as JSON")
+    rp.add_argument("--video", metavar="MP4", help="also render an MP4 (needs the playwright package and ffmpeg)")
+    rp.add_argument("--video-seconds", type=float, default=60.0, help="length of the run in the video (s)")
+    rp.add_argument("--fps", type=int, default=30, help="video frame rate")
+    rp.add_argument("--chromium", metavar="PATH", help="Chromium binary for --video (default: playwright's)")
+    rp.add_argument("--experiment", action="store_true",
+                    help="also run controllers x seeds and add the result table")
+    rp.add_argument("--controllers", nargs="+", help="controllers for --experiment (default: the scenario's)")
+    rp.add_argument("--seeds", nargs="+", type=int, help="seeds for --experiment (default: the scenario's)")
+    rp.add_argument("-j", "--jobs", type=int, default=1, help="parallel processes for --experiment")
     args = ap.parse_args(argv)
 
     if args.cmd == "list":
@@ -83,6 +103,8 @@ def main(argv=None):
               % (i, n, s["controller"], s["seed"], s["pdr"], s["delay_mean_ms"],
                  s["energy_mean_j"], s.get("wall_time_s", math.nan)), file=sys.stderr)
 
+    if args.cmd == "replay":
+        return _replay(args, cfg, progress)
     controllers = args.controllers or cfg.controllers
     if args.cmd == "sweep":
         load_plugins(args.plugin)
@@ -122,6 +144,48 @@ def main(argv=None):
         print("\nresults written to %s" % args.out)
     if args.trace:
         print("packet traces written to %s" % args.trace)
+    return 0
+
+
+def _replay(args, cfg, progress):
+    from ssdwsn.sim import replay
+
+    load_plugins(args.plugin)
+    controller = args.controller or cfg.controllers[0]
+    if controller not in CONTROLLERS:
+        print("unknown controller %r (known: %s)" % (controller, ", ".join(sorted(CONTROLLERS))), file=sys.stderr)
+        return 2
+    seed = args.seed if args.seed is not None else (cfg.seeds[0] if cfg.seeds else cfg.seed)
+    cmd = ["python", "-m", "ssdwsn.sim", "replay"]
+    if args.config:
+        cmd += ["-c", args.config]
+    cmd += ["--controller", controller, "--seed", str(seed)]
+    for kv in args.set:
+        cmd += ["--set", kv]
+    print("recording %s / %s / seed %d ..." % (cfg.name, controller, seed), file=sys.stderr)
+    data = replay.record(cfg, controller, seed, plugins=args.plugin, command=shlex.join(cmd))
+    s = data["summary"]
+    print("run: pdr=%.3f delay=%.1fms, %d frames, %d packets" % (s["pdr"], s["delay_mean_ms"], len(data["tx"]),
+                                                                len(data["gen"])), file=sys.stderr)
+    if args.experiment:
+        data["experiment"] = replay.experiment_table(cfg, args.controllers, args.seeds, plugins=args.plugin,
+                                                     jobs=args.jobs, progress=progress)
+    out = args.out or "%s_%s_seed%d.html" % (cfg.name, controller, seed)
+    replay.write_html(data, out)
+    print("player written to %s (open it in a browser)" % out)
+    if args.json:
+        replay.write_json(data, args.json)
+        print("replay data written to %s" % args.json)
+    if args.video:
+        def frames(i, n):
+            print("  video frame %d/%d" % (i, n), file=sys.stderr)
+        try:
+            replay.render_video(out, args.video, seconds=args.video_seconds, fps=args.fps,
+                                browser_path=args.chromium, progress=frames)
+        except RuntimeError as e:
+            print("video not written: %s" % e, file=sys.stderr)
+            return 1
+        print("video written to %s" % args.video)
     return 0
 
 

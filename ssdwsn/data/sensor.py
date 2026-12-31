@@ -18,6 +18,7 @@
 """
 
 import asyncio, logging
+import os
 import time
 import random
 import wave
@@ -26,6 +27,9 @@ from ssdwsn.util.constants import Constants as ct
 from ssdwsn.util.mode import Config, get_config
 from ssdwsn.util.utils import CustomFormatter
 from ssdwsn.openflow.packet import DataPacket
+
+#: audio sample streamed by the multimedia sensor (path independent of the working directory)
+SAMPLE_WAV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'util', 'resources', 'sample.wav')
 from enum import Enum
 
 #logging----------------------------
@@ -283,7 +287,7 @@ class Sound(Sensor):
             spts = 1
             asdWrapLimit = 1
             
-            waveFile = wave.open('ssdwsn/util/outputs/sample.wav', 'rb')
+            waveFile = wave.open(SAMPLE_WAV, 'rb')
             params = waveFile.getparams()
             frameRate = float(params[2])
             frames = waveFile.getnframes()
@@ -367,7 +371,7 @@ if __name__== "__main__" :
         spts = 1
         asdWrapLimit = 1
         
-        waveFile = wave.open('ssdwsn/util/outputs/sample.wav', 'rb')
+        waveFile = wave.open(SAMPLE_WAV, 'rb')
         params = waveFile.getparams()
         frameRate = float(params[2])
         frames = waveFile.getnframes()

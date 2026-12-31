@@ -12,7 +12,7 @@ One JSON object per line, always with ``t`` (simulated time, s) and ``ev``:
 ``mac_fail``   the MAC gave up on a frame: ``node``, ``dst``, ``reason``
 ``gen``        the application generated packet ``uid`` at ``src`` for ``dst``
 ``deliver``    packet ``uid`` reached its destination: ``hops``, ``delay`` (s)
-``drop``       packet ``uid`` was dropped: ``reason``
+``drop``       packet ``uid`` was dropped at ``node``: ``reason``
 ``ctrl_drop``  a control packet was dropped: ``reason``
 ``ctrl_in``    a packet reached the controller through sink ``node``
 ``ctrl_out``   the controller sent a packet through sink ``node``

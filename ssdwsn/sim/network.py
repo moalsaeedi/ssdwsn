@@ -141,6 +141,22 @@ class Network:
                 n.check_energy()
         self.sim.schedule(1.0, self._energy_timer)
 
+    def every(self, interval, fn, start=0.0):
+        """Call ``fn(network)`` every ``interval`` seconds of simulated time from ``start``.
+
+        A probe is for observing the run (custom metrics, logs, visualisation):
+        it must not change state. Probes draw no random numbers, so adding one
+        does not change the results.
+        """
+        interval = float(interval)
+        if interval <= 0:
+            raise ValueError("probe interval must be > 0")
+
+        def tick():
+            fn(self)
+            self.sim.schedule(interval, tick)
+        self.sim.schedule_at(float(start), tick)
+
     def _sample_timer(self):
         self.metrics.sample()
         self.sim.schedule(self.cfg.sample_interval, self._sample_timer)

@@ -26,8 +26,6 @@ from subprocess import Popen, PIPE, run, check_output
 from ssdwsn.util.constants import Constants as ct
 from sys import version_info as py_version_info
 from ssdwsn.util.utils import ipAdd6, runCmd
-if 'PYTHONPATH' in environ:
-    path = environ[ 'PYTHONPATH' ].split(':') + path
 from os.path import join as path_join
 from sys import path, stdout, exc_info
 lock = Lock()
