@@ -1,0 +1,21 @@
+{
+ "protocol_hash": "020c0aa74e848766110e8665a1677c6a318515910fef13c5d3ce8b664288baee",
+ "cells": 150,
+ "scored_episodes_planned": 6530,
+ "llm_episodes_planned": 1370,
+ "hotspot_scaling": "capped, legacy stress labelled",
+ "llm": "qwen2.5-0.5b-instruct-q8_0 v8, 2 threads (v8 code default; protocol text said 4, amendment 28 Dec), max 6 calls",
+ "code_hashes": {
+  "repairbench/__init__.py": "a8f5b5d8f5aa97ebe351aafef84438d52f4397d52ba8172e24976c1cfd627426",
+  "repairbench/actions.py": "fed3d8d1614d4535a0d1928ae2cec3c3cb5e6725b65af493e35b265639dc4b76",
+  "repairbench/agents.py": "25ac09a650a740fa60b5b365cb7b03d86ad565245dcca026ac26dd791f9426a1",
+  "repairbench/environment.py": "dc1450c5061751cf6b6fc789f269760febe81cac57e25d45eeabea5e20bc5508",
+  "repairbench/faults.py": "30581814c9366e05aaab13e4762fc6c806eec8372c0b9808e5556faa1336eaa0",
+  "repairbench/llm_agent.py": "e00865fe74fe50abe3a3f75c97dc0490b7ead6a43f7eb709647a5416b90edcc8",
+  "repairbench/rl_agent.py": "f995f6712826cfc7775359752e9f924b3aeb2d8d8cecb661d6fb592e2a080ab6",
+  "repairbench/runner.py": "2e3ff6ce0fa40056e29bd6a026ea720dcd832f59b8ca80a7da541d83247b353a",
+  "repairbench/topologies.py": "0b6322874ce5726d21ea5d19e5090a94ba26745341775817c2afe7fae06fd0f7"
+ },
+ "rl_qtable_hash": "2ff66ca646d7452bd363cf79bf7a6c7eff4e6666c5a20476e44c7c96a528e950",
+ "model_sha256": "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e"
+}

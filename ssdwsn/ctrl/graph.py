@@ -17,6 +17,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+import os
 import networkx as nx
 import time
 from multiprocessing import Process
@@ -29,9 +30,85 @@ from ssdwsn.openflow.packet import ReportPacket
 from ssdwsn.data.intf import IntfType
 import pandas as pd
 
+
+# --- Shared mode convention -------------------------------------------------
+# SSDWSN_MODE env var, default "enhanced"; "legacy" reproduces the audited
+# defects and must be labelled as legacy in any reported result. Prefer
+# ssdwsn.util.mode (created by another worker) but import it defensively so
+# this module still works if that file is absent.
+def resolve_mode(mode=None):
+    """Normalise ``mode`` (str / Enum / Config-like / None) to a string.
+
+    ``None`` means: read the shared convention now (util.mode if present,
+    else the SSDWSN_MODE environment variable, default "enhanced").
+    """
+    if mode is not None:
+        value = getattr(mode, "mode", mode)          # Config-like
+        value = getattr(value, "value", value)       # Enum-like
+        text = str(value).strip().lower()
+        if text in ("", "enhanced", "enhance", "new"):
+            return "enhanced"
+        if text in ("legacy", "original", "old"):
+            return "legacy"
+        raise ValueError("mode must be 'enhanced' or 'legacy', got %r" % (mode,))
+    try:
+        from ssdwsn.util.mode import current_mode
+        return resolve_mode(current_mode())
+    except Exception:
+        return resolve_mode(os.environ.get("SSDWSN_MODE", "enhanced"))
+
+
+def is_legacy_mode(mode=None):
+    return resolve_mode(mode) == "legacy"
+
+
+def _clamp01(value):
+    return max(0.0, min(1.0, float(value)))
+
+
+def link_cost(quality, mode=None):
+    """Routing weight for a link-quality score in [0, 1] (higher=better).
+
+    Enhanced: ``cost = 1 - quality`` so Dijkstra minimisation prefers
+    better links. Legacy: ``weight = quality`` (the audited inversion --
+    minimisation preferred worse links), labelled legacy only.
+    """
+    q = _clamp01(quality)
+    return q if is_legacy_mode(mode) else 1.0 - q
+
+
+def link_quality(rssi, delay, throughput, bandwidth, distance):
+    """Deterministic link-quality score in [0, 1] (higher is better).
+
+    Mean of the original four components, each clamped to [0, 1]:
+    RSSI ratio, delay headroom, throughput ratio, distance headroom.
+    Missing/invalid inputs contribute 0 rather than raising, so edge
+    weights can always be refreshed from current node state.
+    """
+    try:
+        rssi_c = _clamp01(float(rssi) / ct.RSSI_MAX) if ct.RSSI_MAX else 0.0
+    except (TypeError, ValueError):
+        rssi_c = 0.0
+    try:
+        delay_c = _clamp01(1.0 - float(delay) / ct.MAX_DELAY) if ct.MAX_DELAY else 0.0
+    except (TypeError, ValueError):
+        delay_c = 0.0
+    try:
+        thr_c = _clamp01(float(throughput) / float(bandwidth)) if bandwidth else 0.0
+    except (TypeError, ValueError, ZeroDivisionError):
+        thr_c = 0.0
+    try:
+        dist_c = _clamp01(1.0 - (float(distance) + 1.0) / (ct.DIST_MAX + 1.0))
+    except (TypeError, ValueError):
+        dist_c = 0.0
+    return _clamp01((rssi_c + delay_c + thr_c + dist_c) / 4.0)
+
+
 class Graph:    
     """Network Graph (Statefull network topology view)"""
-    def __init__(self, directed=True):
+    def __init__(self, directed=True, mode=None):
+        # None = read SSDWSN_MODE per operation (default enhanced).
+        self._mode_override = mode
         """Create a new controller's global view of the network
         lastModification: last timestamp a node is modified
         mxNodes: maximun number of nodes in the simulation
@@ -264,32 +341,78 @@ class Graph:
     def setNodeColor(self, id:str, val:str):
         self.graph.nodes[id]['color'] = val
 
-    def addEdge(self, frm:str, to:str, rssi:int, color:str):
-        """Add an edge
+    def _mode(self, mode=None):
+        return resolve_mode(self._mode_override if mode is None else mode)
 
-        Args:
-            frm (str): from node id
-            to (str): to node id
-            rssi (int): rssi value in destination node
-            color (str): color of the edge
+    def _edge_quality(self, frm:str, to:str, rssi):
+        """Quality of frm->to from the target node's *current* state."""
+        node = self.graph.nodes[to] if to in self.graph else {}
+        try:
+            bandwidth = IntfType.getParams(node.get("intftype"))["bandwidth"]
+        except Exception:
+            bandwidth = None
+        return link_quality(rssi, node.get("delay", 0.0),
+                            node.get("throughput", 0.0), bandwidth,
+                            node.get("distance", ct.DIST_MAX))
 
-        Returns:
-            str: edge key <srcAddr-desAddr>
+    def addEdge(self, frm:str, to:str, rssi:int, color:str, mode=None):
+        """Add (or replace) an edge with a mode-correct routing weight.
+
+        Enhanced: ``weight = 1 - quality`` (cost, minimised by Dijkstra)
+        and the raw ``quality`` is stored for later refresh. Legacy:
+        ``weight = quality`` (audited inversion), labelled legacy only.
+        Returns the edge key ``<srcAddr-desAddr>``.
         """
-        self.graph.add_edge(
-            frm, to, 
-            key="{}-{}".format(frm, to), 
-            rssi=rssi, 
-            color=color, 
-            weight= ( #avg weight (heigher weight better link) w = (rssi/mrssi + 1 - (delay/mdelay) + throughput/bandwidth + 1 - ((dist+1)/mdist))/4
-                (rssi/ct.RSSI_MAX)+ #link quality to the target node
-                (1- (self.graph.nodes[to]["delay"]/ct.MAX_DELAY))+ #ratio of delay (target node to sink) to the maximum accepted delay
-                (self.graph.nodes[to]["throughput"]/IntfType.getParams(self.graph.nodes[to]["intftype"])['bandwidth'])+ #ratio of throughput (target node to sink) to the maximum bandwidth
-                (1- ((self.graph.nodes[to]["distance"]+1)/(ct.DIST_MAX+1))))/4,
-            time=round(time.time(), 4)
-        )
-        return "{}-{}".format(frm, to)
-    
+        quality = self._edge_quality(frm, to, rssi)
+        key = "{}-{}".format(frm, to)
+        self.graph.add_edge(frm, to, key=key, rssi=rssi, color=color,
+                            quality=quality,
+                            weight=link_cost(quality, self._mode(mode)),
+                            time=round(time.time(), 4))
+        return key
+
+    def refreshEdgeWeight(self, frm:str, to:str, rssi=None, color=None,
+                          mode=None):
+        """Recompute an existing edge's weight from current node state.
+
+        Enhanced routing weights are refreshable, not write-once: delay,
+        throughput, distance and RSSI changes are picked up here (the
+        original computed weight once in addEdge and never updated it).
+        Returns the new weight, or None if the edge does not exist.
+        """
+        key = "{}-{}".format(frm, to)
+        data = self.graph.get_edge_data(frm, to)
+        if not data or key not in data:
+            return None
+        edge = data[key]
+        if rssi is None:
+            rssi = edge.get("rssi", 0)
+        quality = self._edge_quality(frm, to, rssi)
+        edge["rssi"] = rssi
+        if color is not None:
+            edge["color"] = color
+        edge["quality"] = quality
+        edge["weight"] = link_cost(quality, self._mode(mode))
+        edge["time"] = round(time.time(), 4)
+        return edge["weight"]
+
+    # Short alias.
+    refreshEdge = refreshEdgeWeight
+
+    def refreshAllEdgeWeights(self, mode=None):
+        """Refresh every edge weight deterministically (sorted order).
+
+        Returns ``{(frm, to): weight}``. Call after bulk node-state
+        updates so Dijkstra never routes on stale costs.
+        """
+        out = {}
+        for frm, to, _key in sorted(self.graph.edges(keys=True),
+                                    key=lambda e: (str(e[0]), str(e[1]), str(e[2]))):
+            weight = self.refreshEdgeWeight(frm, to, mode=mode)
+            if weight is not None:
+                out[(frm, to)] = weight
+        return out
+
     def getEdge(self, frm:str, to:str):
         return self.graph.get_edge_data(frm, to)
 
@@ -298,10 +421,24 @@ class Graph:
         if self.getEdge(frm, to):
             self.graph.edges[frm, to, key]['color'] = color
 
-    def updateEdgeWeight(self, frm:str, to:str, weight:float):
+    def updateEdgeWeight(self, frm:str, to:str, weight:float=None, mode=None):
+        """Set an edge weight, or refresh it if ``weight`` is None.
+
+        With an explicit weight the stored ``quality`` is kept consistent
+        (enhanced: quality = 1 - weight; legacy: quality = weight).
+        Returns the weight, or None if the edge does not exist.
+        """
+        if weight is None:
+            return self.refreshEdgeWeight(frm, to, mode=mode)
         key = "{}-{}".format(frm, to)
-        if self.getEdge(frm, to):
-            self.graph.edges[frm, to, key]['weight'] = weight
+        data = self.getEdge(frm, to)
+        if not data or key not in data:
+            return None
+        edge = data[key]
+        edge["weight"] = float(weight)
+        edge["quality"] = _clamp01(
+            weight if is_legacy_mode(self._mode(mode)) else 1.0 - float(weight))
+        return edge["weight"]
 
     def updateNodeColor(self, id:str, color:str):
         self.graph.nodes[id]["color"] = color
@@ -360,13 +497,26 @@ class Graph:
                     # color = getColorVal(ng['color'])
                     # self.updateEdgeColor(nodeId, ngNodeId, color)
                     if edgeKey in edgekeys:
-                        oldRssi = self.graph.edges[nodeId, ngNodeId, edgeKey]['rssi']                             
-                        if rssi != oldRssi:
-                            if rssi < ct.RSSI_MIN:
-                                self.graph.remove_edge(*(nodeId, ngNodeId))
-                                modified = True                        
-                            else: 
-                                self.graph.edges[nodeId, ngNodeId, edgeKey]['rssi'] = rssi                        
+                        oldRssi = self.graph.edges[nodeId, ngNodeId, edgeKey]['rssi']
+                        if is_legacy_mode(self._mode()):
+                            # Legacy: RSSI only; weight stays stale (audited).
+                            if rssi != oldRssi:
+                                if rssi < ct.RSSI_MIN:
+                                    self.graph.remove_edge(*(nodeId, ngNodeId))
+                                    modified = True
+                                else:
+                                    self.graph.edges[nodeId, ngNodeId, edgeKey]['rssi'] = rssi
+                        elif rssi < ct.RSSI_MIN:
+                            self.graph.remove_edge(*(nodeId, ngNodeId))
+                            modified = True
+                        else:
+                            # Enhanced: refresh cost=1-quality from the
+                            # target node's current delay/throughput/
+                            # distance and the new RSSI, every report.
+                            oldWeight = self.graph.edges[nodeId, ngNodeId, edgeKey].get('weight')
+                            newWeight = self.refreshEdgeWeight(nodeId, ngNodeId, rssi=rssi)
+                            if rssi != oldRssi or newWeight != oldWeight:
+                                modified = True
                         
                         edgekeys.remove(edgeKey)
                     else: 
@@ -377,7 +527,15 @@ class Graph:
                 if edgekeys:
                     for edgeKey in edgekeys:
                         self.graph.remove_edge(*(edgeKey.split('-')[0], edgeKey.split('-')[1]))
-                    modified = True        
+                    modified = True
+                if not is_legacy_mode(self._mode()):
+                    # Incoming edges' quality depends on this node's
+                    # delay/throughput/distance, just updated above.
+                    for frm, to, _k in sorted(self.graph.in_edges(nodeId, keys=True),
+                                              key=lambda e: (str(e[0]), str(e[1]))):
+                        oldWeight = self.graph.edges[frm, to, _k].get('weight')
+                        if self.refreshEdgeWeight(frm, to) != oldWeight:
+                            modified = True
             else:
                 self.addNode(nodeId)
                 self.setupNode(id=nodeId, net=net, pos=pos, intftype=intftype, datatype=datatype, batt=batt, 
@@ -414,14 +572,14 @@ class Graph:
         """
         modified = False
         now = round(time.time(), 4)
-        if (now - self.lastCheck) * 1000 > ct.REP_IDLE:
+        if (now - self.lastCheck) * 1000 > ct.RP_IDLE:
             self.lastCheck = now
             toRmvList = []
             for node in self.graph.nodes(data=True):
                 id = node[0]
                 data = node[1]
                 if data["datatype"] != SensorType.sink.name:
-                    if data["net"] < ct.THRES and data["lastupdate"] is not None and not self.isAlive(ct.REP_IDLE, data["lastupdate"], now):
+                    if data["net"] < ct.THRES and data["lastupdate"] is not None and not self.isAlive(ct.RP_IDLE, data["lastupdate"], now):
                         toRmvList.append(id)
                         modified = True
             for node in toRmvList:

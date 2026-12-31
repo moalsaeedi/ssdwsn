@@ -1,0 +1,264 @@
+{
+ "rule_costly_mild": {
+  "n": 96,
+  "pass_raw": 0.8333,
+  "window_coverage": 0.9454,
+  "pdr": 0.9364,
+  "orphaned": 1.021,
+  "ctrl_packets": 4237.8,
+  "writes_per_ep": 10.54,
+  "true_harmful_per_ep": 0.25,
+  "obs_age_mean_s": 15.78
+ },
+ "rule_costly_mild_minus_rule_omniscient:success": {
+  "mean": -0.0208,
+  "ci95": [
+   -0.1042,
+   0.0625
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 4,
+  "losses": 6,
+  "ties": 86,
+  "mcnemar": {
+   "discordant_a_only": 4,
+   "discordant_b_only": 6,
+   "p": 0.753906
+  }
+ },
+ "rule_costly_mild_minus_rule_omniscient:window_coverage": {
+  "mean": 0.0106,
+  "ci95": [
+   -0.0057,
+   0.0298
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 37,
+  "losses": 33,
+  "ties": 26,
+  "wilcoxon_p": 0.776514
+ },
+ "rule_costly_mild_minus_rule_costly:success": {
+  "mean": 0.375,
+  "ci95": [
+   0.25,
+   0.5
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 36,
+  "losses": 0,
+  "ties": 60,
+  "mcnemar": {
+   "discordant_a_only": 36,
+   "discordant_b_only": 0,
+   "p": 0.0
+  }
+ },
+ "rule_costly_mild_minus_rule_costly:window_coverage": {
+  "mean": 0.0718,
+  "ci95": [
+   0.0406,
+   0.1102
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 67,
+  "losses": 14,
+  "ties": 15,
+  "wilcoxon_p": 0.0
+ },
+ "rule_costly_mild_minus_rpl_only:success": {
+  "mean": 0.4271,
+  "ci95": [
+   0.25,
+   0.6042
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 49,
+  "losses": 8,
+  "ties": 39,
+  "mcnemar": {
+   "discordant_a_only": 49,
+   "discordant_b_only": 8,
+   "p": 0.0
+  }
+ },
+ "rule_costly_mild_minus_rpl_only:window_coverage": {
+  "mean": 0.236,
+  "ci95": [
+   0.1479,
+   0.3248
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 64,
+  "losses": 25,
+  "ties": 7,
+  "wilcoxon_p": 0.0
+ },
+ "rule_costly_mild_minus_do_nothing:success": {
+  "mean": 0.6458,
+  "ci95": [
+   0.4792,
+   0.7917
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 66,
+  "losses": 4,
+  "ties": 26,
+  "mcnemar": {
+   "discordant_a_only": 66,
+   "discordant_b_only": 4,
+   "p": 0.0
+  }
+ },
+ "rule_costly_mild_minus_do_nothing:window_coverage": {
+  "mean": 0.3556,
+  "ci95": [
+   0.2789,
+   0.4375
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 81,
+  "losses": 6,
+  "ties": 9,
+  "wilcoxon_p": 0.0
+ },
+ "rule_costly_nojit": {
+  "n": 96,
+  "pass_raw": 0.8125,
+  "window_coverage": 0.9323,
+  "pdr": 0.9197,
+  "orphaned": 1.062,
+  "ctrl_packets": 4154.4,
+  "writes_per_ep": 11.42,
+  "true_harmful_per_ep": 0.4583,
+  "obs_age_mean_s": 32.44
+ },
+ "rule_costly_nojit_minus_rule_omniscient:success": {
+  "mean": -0.0417,
+  "ci95": [
+   -0.1458,
+   0.0625
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 4,
+  "losses": 8,
+  "ties": 84,
+  "mcnemar": {
+   "discordant_a_only": 4,
+   "discordant_b_only": 8,
+   "p": 0.387695
+  }
+ },
+ "rule_costly_nojit_minus_rule_omniscient:window_coverage": {
+  "mean": -0.0024,
+  "ci95": [
+   -0.0226,
+   0.018
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 24,
+  "losses": 37,
+  "ties": 35,
+  "wilcoxon_p": 0.081528
+ },
+ "rule_costly_nojit_minus_rule_costly:success": {
+  "mean": 0.3542,
+  "ci95": [
+   0.2083,
+   0.5
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 36,
+  "losses": 2,
+  "ties": 58,
+  "mcnemar": {
+   "discordant_a_only": 36,
+   "discordant_b_only": 2,
+   "p": 0.0
+  }
+ },
+ "rule_costly_nojit_minus_rule_costly:window_coverage": {
+  "mean": 0.0587,
+  "ci95": [
+   0.0284,
+   0.0979
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 64,
+  "losses": 24,
+  "ties": 8,
+  "wilcoxon_p": 0.0
+ },
+ "rule_costly_nojit_minus_rpl_only:success": {
+  "mean": 0.4062,
+  "ci95": [
+   0.2292,
+   0.5729
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 45,
+  "losses": 6,
+  "ties": 45,
+  "mcnemar": {
+   "discordant_a_only": 45,
+   "discordant_b_only": 6,
+   "p": 0.0
+  }
+ },
+ "rule_costly_nojit_minus_rpl_only:window_coverage": {
+  "mean": 0.223,
+  "ci95": [
+   0.1364,
+   0.3107
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 60,
+  "losses": 30,
+  "ties": 6,
+  "wilcoxon_p": 0.0
+ },
+ "rule_costly_nojit_minus_do_nothing:success": {
+  "mean": 0.625,
+  "ci95": [
+   0.4792,
+   0.7708
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 62,
+  "losses": 2,
+  "ties": 32,
+  "mcnemar": {
+   "discordant_a_only": 62,
+   "discordant_b_only": 2,
+   "p": 0.0
+  }
+ },
+ "rule_costly_nojit_minus_do_nothing:window_coverage": {
+  "mean": 0.3425,
+  "ci95": [
+   0.2626,
+   0.4236
+  ],
+  "n_instances": 96,
+  "n_clusters": 48,
+  "wins": 80,
+  "losses": 6,
+  "ties": 10,
+  "wilcoxon_p": 0.0
+ }
+}

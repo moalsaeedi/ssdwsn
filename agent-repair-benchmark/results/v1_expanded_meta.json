@@ -1,0 +1,452 @@
+{
+  "episodes": 2600,
+  "wall_time_s": 1697.9,
+  "workers": 4,
+  "chunks": [
+    {
+      "label": "core_severity",
+      "n_motes": 25,
+      "agents": [
+        "do_nothing",
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "link_loss",
+        "node_death",
+        "controller_failure_partition",
+        "faulty_telemetry",
+        "energy_hotspot",
+        "rule_corruption"
+      ],
+      "severities": [
+        1
+      ],
+      "splits": [
+        [
+          "seen",
+          "random_geometric"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 480,
+      "wall_time_s": 320.9
+    },
+    {
+      "label": "core_severity",
+      "n_motes": 25,
+      "agents": [
+        "do_nothing",
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "link_loss",
+        "node_death",
+        "controller_failure_partition",
+        "faulty_telemetry",
+        "energy_hotspot",
+        "rule_corruption"
+      ],
+      "severities": [
+        1
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 480,
+      "wall_time_s": 303.9
+    },
+    {
+      "label": "core_severity",
+      "n_motes": 25,
+      "agents": [
+        "do_nothing",
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "link_loss",
+        "node_death",
+        "controller_failure_partition",
+        "faulty_telemetry",
+        "energy_hotspot",
+        "rule_corruption"
+      ],
+      "severities": [
+        3
+      ],
+      "splits": [
+        [
+          "seen",
+          "random_geometric"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 360,
+      "wall_time_s": 362.9
+    },
+    {
+      "label": "core_severity",
+      "n_motes": 25,
+      "agents": [
+        "do_nothing",
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "link_loss",
+        "node_death",
+        "controller_failure_partition",
+        "faulty_telemetry",
+        "energy_hotspot",
+        "rule_corruption"
+      ],
+      "severities": [
+        3
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 360,
+      "wall_time_s": 349.1
+    },
+    {
+      "label": "compound",
+      "n_motes": 25,
+      "agents": [
+        "do_nothing",
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "compound_link_node",
+        "compound_telemetry_rule",
+        "compound_hotspot_link"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "seen",
+          "random_geometric"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 120,
+      "wall_time_s": 82.0
+    },
+    {
+      "label": "compound",
+      "n_motes": 25,
+      "agents": [
+        "do_nothing",
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "compound_link_node",
+        "compound_telemetry_rule",
+        "compound_hotspot_link"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 120,
+      "wall_time_s": 85.5
+    },
+    {
+      "label": "guardrail_evidence",
+      "n_motes": 25,
+      "agents": [
+        "rule_based",
+        "rl_tabular"
+      ],
+      "families": [
+        "faulty_telemetry",
+        "energy_hotspot",
+        "node_death",
+        "rule_corruption"
+      ],
+      "severities": [
+        3
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 80,
+      "wall_time_s": 116.8
+    },
+    {
+      "label": "guardrail_evidence",
+      "n_motes": 25,
+      "agents": [
+        "rule_based",
+        "rl_tabular"
+      ],
+      "families": [
+        "faulty_telemetry",
+        "energy_hotspot",
+        "node_death",
+        "rule_corruption"
+      ],
+      "severities": [
+        3
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": false,
+      "episodes": 80,
+      "wall_time_s": 120.1
+    },
+    {
+      "label": "guardrail_evidence",
+      "n_motes": 25,
+      "agents": [
+        "rule_based",
+        "rl_tabular"
+      ],
+      "families": [
+        "faulty_telemetry",
+        "energy_hotspot",
+        "node_death",
+        "rule_corruption"
+      ],
+      "severities": [
+        3
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": false,
+      "evidence_check": true,
+      "episodes": 80,
+      "wall_time_s": 118.0
+    },
+    {
+      "label": "guardrail_evidence",
+      "n_motes": 25,
+      "agents": [
+        "rule_based",
+        "rl_tabular"
+      ],
+      "families": [
+        "faulty_telemetry",
+        "energy_hotspot",
+        "node_death",
+        "rule_corruption"
+      ],
+      "severities": [
+        3
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": false,
+      "evidence_check": false,
+      "episodes": 80,
+      "wall_time_s": 116.5
+    },
+    {
+      "label": "scale",
+      "n_motes": 100,
+      "agents": [
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "link_loss",
+        "node_death"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 60,
+      "wall_time_s": 309.2
+    },
+    {
+      "label": "scale",
+      "n_motes": 100,
+      "agents": [
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "controller_failure_partition",
+        "faulty_telemetry"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 60,
+      "wall_time_s": 475.4
+    },
+    {
+      "label": "scale",
+      "n_motes": 100,
+      "agents": [
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "energy_hotspot",
+        "rule_corruption"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 60,
+      "wall_time_s": 246.4
+    },
+    {
+      "label": "scale",
+      "n_motes": 250,
+      "agents": [
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "link_loss",
+        "node_death"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 60,
+      "wall_time_s": 1027.4
+    },
+    {
+      "label": "scale",
+      "n_motes": 250,
+      "agents": [
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "controller_failure_partition",
+        "faulty_telemetry"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 60,
+      "wall_time_s": 947.1
+    },
+    {
+      "label": "scale",
+      "n_motes": 250,
+      "agents": [
+        "rule_based",
+        "oracle_reference",
+        "rl_tabular"
+      ],
+      "families": [
+        "energy_hotspot",
+        "rule_corruption"
+      ],
+      "severities": [
+        2
+      ],
+      "splits": [
+        [
+          "unseen",
+          "clustered"
+        ]
+      ],
+      "guardrails": true,
+      "evidence_check": true,
+      "episodes": 60,
+      "wall_time_s": 653.2
+    }
+  ],
+  "note": "expanded screening, not confirmatory matrix"
+}

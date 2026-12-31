@@ -66,6 +66,8 @@ class Addr:
         return self.__eq__(Addr(ct.BROADCAST_ADDR))
     
     def __eq__(self, other):
+        if not isinstance(other, Addr):
+            return NotImplemented
         return (self.intValue() == other.intValue())
 
     def __ne__(self, other):
@@ -75,3 +77,7 @@ class Addr:
         return (self.intValue() < other.intValue())
             
     def __str__(self) -> str: return "{}.{}".format(self.addr[0],self.addr[1])
+
+    def __repr__(self) -> str: return "Addr({})".format(self.__str__())
+
+    def __hash__(self): return self.intValue()

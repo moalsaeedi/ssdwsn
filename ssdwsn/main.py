@@ -17,7 +17,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-from asyncore import loop
 from random import randint
 from optparse import OptionParser
 from os import environ, kill, getpid, system
@@ -35,6 +34,7 @@ from ssdwsn.data.addr import Addr
 from ssdwsn.ctrl.graph import Graph
 from ssdwsn.ctrl.controller import ATCP_ctrl, NSFP_ctrl, RPLS_ctrl, DRLIR_ctrl, RLSDWSN_ctrl, MP_ATCNSF_ctrl
 from ssdwsn.util.constants import Constants as ct
+from ssdwsn.util.constants import get_mode, get_seed, is_enhanced, seed_all
 from ssdwsn.util.utils import CustomFormatter, customClass, mapRSSI, runCmd
 from ssdwsn.data.neighbor import Neighbor
 # from ssdwsn.util.log import lg, LEVELS, info, debug, warn, error, output
@@ -59,8 +59,6 @@ from ssdwsn.data.intf import IntfType
 from functools import wraps
 
 
-from asyncio.proactor_events import _ProactorBasePipeTransport
- 
 def silence_event_loop_closed(func):
     @wraps(func)
     def wrapper(self, *args, **kwargs):
@@ -71,7 +69,11 @@ def silence_event_loop_closed(func):
                 raise
     return wrapper
  
-_ProactorBasePipeTransport.__del__ = silence_event_loop_closed(_ProactorBasePipeTransport.__del__)
+try:  # Windows-only transport; silence 'Event loop is closed' noise on interpreter exit
+    from asyncio.proactor_events import _ProactorBasePipeTransport
+    _ProactorBasePipeTransport.__del__ = silence_event_loop_closed(_ProactorBasePipeTransport.__del__)
+except (ImportError, AttributeError):
+    pass
 
 #logging----------------------------
 logger = logging.getLogger(__name__)
@@ -364,7 +366,24 @@ async def begin(data):
     ct.SIM_TIME = int(settings['simtime'])
     ct.BE_TTI = int(settings['beaconstti'])
     ct.RP_TTI = int(settings['reportstti'])
-    ct.RANDOM_SEED = int(settings['randomseed'])
+    # SSDWSN_SEED env wins; otherwise the configured randomseed is used
+    # (and exported so agent subprocesses seed from the same value).
+    # SSDWSN_MODE=enhanced (default) / legacy (labelled original defects).
+    if 'SSDWSN_SEED' in environ:
+        ct.RANDOM_SEED = get_seed()
+    elif settings.get('randomseed') is not None:
+        ct.RANDOM_SEED = int(settings['randomseed'])
+        environ['SSDWSN_SEED'] = str(ct.RANDOM_SEED)
+    else:
+        ct.RANDOM_SEED = get_seed()
+        environ['SSDWSN_SEED'] = str(ct.RANDOM_SEED)
+    environ.setdefault('SSDWSN_MODE', get_mode())
+    if is_enhanced():
+        seed_all(ct.RANDOM_SEED, stream='main')
+    logger.warning('SSDWSN_MODE=%s SSDWSN_SEED=%s%s', get_mode(),
+                   ct.RANDOM_SEED,
+                   ' (LEGACY: original defects reproduced)'
+                   if not is_enhanced() else '')
     networkGraph.mxNodes = int(settings['mxnodes'])
     networkGraph.gridWidth = int(settings['gridwidth'])
     networkGraph.gridHeight = int(settings['gridheight'])
@@ -376,7 +395,7 @@ async def begin(data):
         snds.append(node['port'])
     snds = set(snds)
     for nd in list(snds):
-        phy = check_output(f"iwpan dev | grep -B 1 wpan{nd} | sed -ne 's/wpan\([^ ]\)/\1/p'",
+        phy = check_output(f"iwpan dev | grep -B 1 wpan{nd} | sed -ne 's/wpan\\([^ ]\\)/\\1/p'",
             shell=True, text=True)
         phy = re.findall(r'[0-9]+', phy)
         try:
@@ -416,7 +435,12 @@ async def begin(data):
         for process in expool._processes.values():
             process.kill()
 
-def run_loop_in_process(nodetype, ctrltype, node, settings, topofilename, networkGraph=None):    
+def run_loop_in_process(nodetype, ctrltype, node, settings, topofilename, networkGraph=None):
+    if is_enhanced():
+        # Deterministic per-process stream, e.g. mote:1.40961:3.
+        stream = '%s:%s:%s' % (nodetype, node.get('net', node.get('ip', '')),
+                               node.get('addr', node.get('port', '')))
+        seed_all(get_seed(), stream=stream)
     async def subprocess_async_work():
         global NEXT_MAC_COUNT
         global NEXT_DPID_COUNT
@@ -534,6 +558,8 @@ async def _handle_getresources():
                            "beaconstti": ct.BE_TTI,
                            "reportstti": ct.RP_TTI,
                            "randomseed": ct.RANDOM_SEED,
+                           "ssdwsn_mode": get_mode(),
+                           "ssdwsn_seed": ct.RANDOM_SEED,
                            "mxnodes":ct.MAX_NODES, 
                            "mnport":ct.BASE_NODE_PORT, 
                            "mxport":ct.TOP_MOTE_PORT
